@@ -5,4 +5,8 @@
          black it was drawn on. -->
     <color name="ic_launcher_background">#07090C</color>
     <color name="cs_background">#08100E</color>
+    <!-- The splash is the same dark emerald field the swap screen uses, so the
+         system splash, the launch screen and the page are one continuous
+         surface: no white frame in between. -->
+    <color name="cs_splash_background">#08100E</color>
 </resources>

@@ -16,6 +16,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 import android.widget.Toast;
 
 import org.json.JSONObject;
@@ -49,6 +50,7 @@ public class MainActivity extends Activity {
     private static final int BG = 0xFF08100E;
 
     private WebView web;
+    private SplashView splash;
     private boolean pageReady;
     private String pendingCode;
 
@@ -101,7 +103,21 @@ public class MainActivity extends Activity {
            in between would be able to write it. */
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
 
-        setContentView(web);
+        /* The WebView is the app; the splash is a picture laid over it until it
+           has drawn its beat. Both go into one frame so the splash can leave by
+           being removed, without a second activity or a second window to keep in
+           step - and the page loads underneath the splash the whole time. */
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(BG);
+        root.addView(web, matchParent());
+        splash = new SplashView(this, new SplashView.OnFinished() {
+            @Override
+            public void onSplashFinished() {
+                splash = null;
+            }
+        });
+        root.addView(splash, matchParent());
+        setContentView(root);
         /* The screen always starts from the form. The WebView is deliberately
            never saved into the instance state and never restored from it: what
            the page holds - an invoice, a USDT address, a running swap with its
@@ -109,7 +125,13 @@ public class MainActivity extends Activity {
            process that may come back much later. A recreated screen asks again
            instead of reading back what it had. */
         web.loadUrl(APP_URL);
+        splash.start();
         deliverCode();
+    }
+
+    private static FrameLayout.LayoutParams matchParent() {
+        return new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
     }
 
     /**
@@ -185,6 +207,12 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (splash != null) {
+            // The splash goes with the screen it was drawn for; its animator must
+            // not keep a reference to a window that no longer exists.
+            splash.stop();
+            splash = null;
+        }
         if (web != null) {
             // Whatever the WebView held of a swap goes when the screen does.
             web.clearCache(true);

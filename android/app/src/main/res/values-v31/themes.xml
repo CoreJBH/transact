@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Android 12 draws its own launch screen before the app's first frame. It
+         takes its background from windowSplashScreenBackground and its mark from
+         windowSplashScreenAnimatedIcon, and both default to values that put a
+         white card and a masked launcher icon where this app wants its own dark
+         field. Naming them here keeps the hand-over invisible: the system splash,
+         SplashView and the page all sit on the same colour. -->
+    <style name="Theme.TransAct" parent="@style/TransActBase">
+        <item name="android:windowSplashScreenBackground">@color/cs_splash_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="android:windowSplashScreenAnimationDuration">200</item>
+    </style>
+
+</resources>

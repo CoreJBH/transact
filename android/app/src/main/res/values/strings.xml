@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">TransAct</string>
+    <!-- The launch screen. Both lines are English, like the rest of the app. -->
+    <string name="splash_title">TRANSACT</string>
+    <string name="splash_subtitle">Trustless Lightning ↔ USDT Atomic Swap</string>
 </resources>

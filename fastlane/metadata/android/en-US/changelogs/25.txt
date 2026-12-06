@@ -1,0 +1,12 @@
+The app now opens on its own face instead of a dark rectangle.
+
+* A launch screen: the emerald and gold swap arrows on their tile under a mint
+  glow, the name tracked out as TRANSACT, and the line that says what the app
+  does. It fades in, holds for a beat and fades out in about a second.
+* It is drawn over the page, not in front of it: the swap screen keeps loading
+  while it is up, so nothing about a swap waits for it.
+* On Android 12 and later the system launch screen is the same dark field, so
+  there is no white frame before the app's own screen.
+* The three steps, the escrow, the cross-checked price and every refusal are
+  unchanged, as is the package com.corejbh.cleanswap - this update installs
+  over 0.7.1.
