@@ -234,9 +234,11 @@ final class SplashView extends View {
             return;
         }
         float appear = appearAt(progress);
-        // The background never fades: the page behind is the same dark field, and
-        // a fading backdrop would read as the screen flickering rather than as
-        // the app settling.
+        /* The field the splash is drawn on has to fade with the picture, or the
+           last frame would cut to the page instead of dissolving into it. It
+           stays solid while the mark arrives (the page behind is still a blank
+           WebView), and leaves with everything else. */
+        backgroundPaint.setAlpha((int) (255f * veilAt(progress)));
         canvas.drawRect(0f, 0f, getWidth(), getHeight(), backgroundPaint);
 
         float tileCx = tileRect.centerX();
@@ -277,6 +279,15 @@ final class SplashView extends View {
         if (p < HOLD_END) {
             return 1f;
         }
+        return outAt(p);
+    }
+
+    /** Alpha of the field itself: solid until the mark has arrived, then out with it. */
+    private float veilAt(float p) {
+        return p < HOLD_END ? 1f : outAt(p);
+    }
+
+    private float outAt(float p) {
         return 1f - easeIn.getInterpolation((p - HOLD_END) / (1f - HOLD_END));
     }
 

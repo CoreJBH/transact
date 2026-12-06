@@ -52,8 +52,8 @@ reads the chain and verifies the terms, and the wallet signs.
 | | |
 | --- | --- |
 | Release | [**TransAct v0.7.2** (versionCode 25)](https://github.com/CoreJBH/transact/releases/tag/v0.7.2) - the latest |
-| APK | [`transact-v0.7.2-vc25.apk`](https://github.com/CoreJBH/transact/releases/download/v0.7.2/transact-v0.7.2-vc25.apk) - 227,435 bytes |
-| APK SHA-256 | `d2729a7fb9137407762cb628c9a10a6a330d8bc5abda29add8b3aa56cdf827dd` |
+| APK | [`transact-v0.7.2-vc25.apk`](https://github.com/CoreJBH/transact/releases/download/v0.7.2/transact-v0.7.2-vc25.apk) - 227,487 bytes |
+| APK SHA-256 | `45b5a65978bd1a64549d2029f372395161dca443dd0deca19f90f614872d6e42` |
 | Signing certificate SHA-256 | `888a76ed67b3def1ffdf815e5274848bc2f9de9cdf1a8c94b8d8fb29e68d1bc2` |
 | Package | `com.corejbh.cleanswap` - installs over 0.7.1 as an update of the same app |
 | Android | 7.0 (API 24) or newer |
@@ -61,7 +61,7 @@ reads the chain and verifies the terms, and the wallet signs.
 ```bash
 curl -LO https://github.com/CoreJBH/transact/releases/download/v0.7.2/transact-v0.7.2-vc25.apk
 sha256sum transact-v0.7.2-vc25.apk
-# d2729a7fb9137407762cb628c9a10a6a330d8bc5abda29add8b3aa56cdf827dd
+# 45b5a65978bd1a64549d2029f372395161dca443dd0deca19f90f614872d6e42
 apksigner verify --print-certs transact-v0.7.2-vc25.apk
 # Signer #1 certificate DN: CN=CleanSwap, O=CoreJBH, C=KR
 # Signer #1 certificate SHA-256 digest: 888a76ed67b3def1ffdf815e5274848bc2f9de9cdf1a8c94b8d8fb29e68d1bc2
