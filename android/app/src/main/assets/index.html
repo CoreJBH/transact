@@ -6,7 +6,7 @@
      another origin: no script, no style, no frame. The only requests it makes
      are the RPC calls to the endpoints it is configured with (https, or a
      node on this machine) and the optional BTC/USD quote. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-YIz2EASs4tZ0i4tOwvqYV9Q//t8+9w94Q1nlSZLrDT0=' 'sha256-cBmHjyw4vcXHLemQTK1ABOLhsUfiAjxbwwrsH8KNc1Y=' 'sha256-FfqlDkiKWa6dJjceSUX+7HGG3vz/rI2ZHLaCdOZ4LR4=' 'sha256-+e3ASIYHrqClk9ruudx7Ng9jHRfENc8w/kSt3lTCNmk=' 'sha256-tEtcstp8p1Qp7cRocCRp6UlTqo66eW+LKRQuAUFjIAY='; style-src 'sha256-wN79ETnkhmajihYoVzAayh15bTpx/VtY8vq38JTGmXw='; img-src data:; connect-src https: http://127.0.0.1:* http://localhost:*; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-YIz2EASs4tZ0i4tOwvqYV9Q//t8+9w94Q1nlSZLrDT0=' 'sha256-cBmHjyw4vcXHLemQTK1ABOLhsUfiAjxbwwrsH8KNc1Y=' 'sha256-FfqlDkiKWa6dJjceSUX+7HGG3vz/rI2ZHLaCdOZ4LR4=' 'sha256-+e3ASIYHrqClk9ruudx7Ng9jHRfENc8w/kSt3lTCNmk=' 'sha256-NQFcdozL0qs7KXPc1Dtn435V0EAZGrRu37VUk2MjYwU='; style-src 'sha256-Ocy8Rjmyjio2Zg4NZ4t8E9GuHQhle0alg8kZsLLKsn8='; img-src data:; connect-src https: http://127.0.0.1:* http://localhost:*; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#08100E">
@@ -262,6 +262,43 @@ body[data-phase="locking"] .flip{display:none}
 .cta[data-ready="0"]{background:#16241F;color:#5E736C;box-shadow:none}
 .cta:focus-visible{outline:3px solid rgba(45,212,191,.45);outline-offset:2px}
 
+/* ------------------------------------------- a chain that moves real money -- */
+/* Not a toast and not a line in the setup panel: the warning stays on the
+   screen while the selected chain is the one that spends real USDT. One slim
+   strip, amber on the dark field, so it reads without shouting. */
+.netwarn{display:flex;align-items:center;justify-content:center;margin:10px 0 0;padding:8px 12px;
+  border:1px solid rgba(245,184,76,.6);border-radius:12px;
+  background:linear-gradient(180deg,rgba(245,184,76,.12),rgba(245,184,76,.04));
+  box-shadow:inset 0 0 0 1px rgba(255,123,114,.10);
+  color:var(--warn);font-size:11px;line-height:1.35;font-weight:800;letter-spacing:.06em;
+  text-align:center;text-transform:uppercase}
+.netwarn[hidden]{display:none}
+
+/* the sheet a switch to Arbitrum One has to pass: dark surface over the page,
+   the three risks in short bullets, and a button that waits for the tick */
+.netask{position:fixed;inset:0;z-index:20;display:flex;align-items:flex-end;justify-content:center;
+  padding:16px 16px calc(16px + env(safe-area-inset-bottom, 0px));background:rgba(4,10,8,.74)}
+.netask[hidden]{display:none}
+.netask-card{width:100%;max-width:428px;padding:20px 18px 14px;border-radius:22px;
+  background:var(--card);border:1px solid rgba(245,184,76,.45);
+  box-shadow:0 24px 60px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,255,255,.04)}
+.netask-h{margin:0 0 6px;font-size:19px;line-height:1.3;font-weight:800;letter-spacing:-.02em;color:var(--ink)}
+.netask-lead{margin:0 0 10px;font-size:13.5px;line-height:1.45;color:var(--ink2);font-weight:600}
+.netask-list{margin:0 0 14px;padding:0 0 0 18px;color:var(--dim);font-size:13px;line-height:1.5;font-weight:600}
+.netask-list li{margin:0 0 6px}
+.netask-list li::marker{color:var(--warn)}
+.netask-check{display:flex;align-items:flex-start;gap:9px;margin:0 0 14px;padding:11px 12px;
+  border:1px solid var(--line2);border-radius:14px;background:#0B1512;cursor:pointer}
+.netask-check input{flex:none;width:18px;height:18px;margin:1px 0 0;accent-color:var(--warn)}
+.netask-check span{font-size:13px;line-height:1.4;color:var(--ink2);font-weight:700}
+.netask .row{margin:0}
+.netask .pill{height:46px;font-size:13.5px}
+.netask .netask-go{border-color:rgba(245,184,76,.5);background:rgba(245,184,76,.12);color:var(--warn)}
+.netask .netask-go:disabled{opacity:.4;color:var(--dim);border-color:var(--line);background:#0B1512;cursor:not-allowed}
+/* A network button while a wallet swap is running: dimmed, and a tap explains
+   why instead of switching (it is not `disabled`, so the sentence is shown). */
+.seg2 button.locked{opacity:.4}
+
 /* ----------------------------------------------------------------- toast -- */
 .toast{position:fixed;left:50%;bottom:calc(var(--bar) + env(safe-area-inset-bottom, 0px) + 12px);
   transform:translate(-50%,8px);max-width:min(420px,calc(100vw - 40px));
@@ -293,6 +330,13 @@ body[data-phase="locking"] .flip{display:none}
       <button id="modeWallet" data-act="mode" data-v="wallet" type="button">Wallet</button>
     </div>
   </header>
+
+  <!-- A chain that moves real money says so on every screen, not once: the
+       banner stays for as long as Arbitrum One is the selected chain, and it
+       goes the moment the test chain is back. -->
+  <div class="netwarn" id="netWarn" role="alert" hidden>
+    <span>Mainnet — unaudited contract · real funds at risk</span>
+  </div>
 
   <p class="rate"><span class="dot" id="rateDot"></span><span id="rateTxt">1 BTC ≈ — USDT</span></p>
 
@@ -530,6 +574,29 @@ body[data-phase="locking"] .flip{display:none}
 <div class="bar"><div class="bar-in">
   <button class="cta" id="primary" data-act="primary" type="button" data-ready="0">Approve</button>
 </div></div>
+
+<!-- The step from the test chain to real money is never a stray tap. The sheet
+     states the three risks, its button stays dark until the box is ticked, and
+     Cancel, Escape or a tap on the dimmed page leaves Sepolia selected. -->
+<div class="netask" id="netAsk" hidden>
+  <div class="netask-card" role="dialog" aria-modal="true" aria-labelledby="netAskTitle" aria-describedby="netAskLead">
+    <p class="netask-h" id="netAskTitle">Switch to Arbitrum One?</p>
+    <p class="netask-lead" id="netAskLead">This chain moves real USDT. Three things are true of the app on it:</p>
+    <ul class="netask-list">
+      <li>The escrow contract has not been audited.</li>
+      <li>A bug or a mistake can lose real money.</li>
+      <li>No escrow is published on this chain yet, so a swap can only run here after you deploy one.</li>
+    </ul>
+    <label class="netask-check" for="netAskAgree">
+      <input id="netAskAgree" type="checkbox">
+      <span>I understand the risk, and I am choosing real funds.</span>
+    </label>
+    <div class="row">
+      <button class="pill" id="netAskStay" data-act="netStay" type="button">Cancel</button>
+      <button class="pill netask-go" id="netAskGo" data-act="netGo" type="button" disabled>Use Arbitrum One</button>
+    </div>
+  </div>
+</div>
 
 <div class="toast" id="toast"></div>
 
@@ -1296,6 +1363,19 @@ contract CleanSwapHTLC {
    deployed under, and a `cleanswap:` code is still what this page writes and
    reads: it is the format two phones agree on, not a label.
 
+   v0.7.3 puts the first mainnet guard in front of the chain that moves real
+   money, and leaves the default where it was: the page still opens on
+   Arbitrum Sepolia. Entering Arbitrum One is asked for on a sheet that states
+   the three things a person is choosing - the escrow contract is not audited,
+   real money can be lost, and no escrow is published on that chain yet - and
+   the chain changes only when the box is ticked and its button pressed.
+   Cancel, Escape or a tap on the dimmed page leaves Sepolia selected and
+   stored; nothing is asked twice. While Arbitrum One is selected a slim
+   warning strip stands on every screen rather than a toast that fades, and a
+   running wallet swap holds its network the way it holds its mode: the escrow
+   its USDT was locked in lives on the chain it was started on, and the other
+   chain's escrow would be read for this swap's id.
+
    The source is one script built out of src/modules/, one file per
    responsibility (core, storage, chain, wallet, crypto, swap, gate, render,
    actions, price, ui, boot, and the bridge), spliced into this wrapper by
@@ -1397,6 +1477,7 @@ contract CleanSwapHTLC {
     direction: 'btc2u',             /* what leaves this phone: btc2u sends BTC, u2b sends USDT */
     phase: 'idle',                  /* idle | locking | paying | paid | settled | refunded */
     net: 'testnet',                 /* testnet (Arbitrum Sepolia) | mainnet (Arbitrum One) */
+    netAsk: false,                  /* the mainnet sheet is on screen, waiting for an answer */
     /* One escrow, one token and one endpoint list per network: the three
        fields below are the ones the selected network owns, and setups keeps
        the other network's while it is not selected. */
@@ -4644,6 +4725,12 @@ contract CleanSwapHTLC {
     document.body.dataset.dir = S.direction;
     document.body.dataset.role = sendBtc ? 'maker' : 'taker';
 
+    /* The mainnet warning is not a toast: it stays on the screen for as long as
+       the selected chain is the one that moves real money, and it goes the
+       moment the test chain is back. */
+    var nw = $('netWarn');
+    if (nw) nw.hidden = S.net !== 'mainnet';
+
     $('modePractice').className = S.mode === 'practice' ? 'on' : '';
     $('modeWallet').className = S.mode === 'wallet' ? 'on' : '';
     $('rateDot').className = 'dot ' + (rateKnown() ? 'live' : (S.pstate === 'offline' || S.pstate === 'disagree') ? 'off' : '');
@@ -4905,8 +4992,12 @@ contract CleanSwapHTLC {
   function paintSetup() {
     var box = $('setupBox');
     if (!box || box.hidden) return;
-    $('netTest').className = S.net === 'testnet' ? 'on' : '';
-    $('netMain').className = S.net === 'mainnet' ? 'on' : '';
+    $('netTest').className = (S.net === 'testnet' ? 'on' : '') + (netBlocked() ? ' locked' : '');
+    $('netMain').className = (S.net === 'mainnet' ? 'on' : '') + (netBlocked() ? ' locked' : '');
+    /* Dimmed, not `disabled`: the tap is still taken, and what it gets is the
+       sentence that says why this is not the moment. */
+    $('netTest').dataset.locked = netBlocked() ? '1' : '0';
+    $('netMain').dataset.locked = netBlocked() ? '1' : '0';
     $('contractIn').value = S.contract;
     $('tokenIn').value = S.token || '';
     $('rpcIn').value = S.rpc || '';
@@ -5793,14 +5884,39 @@ contract CleanSwapHTLC {
   }
   function closeSetup() { var box = $('setupBox'); if (box) box.hidden = true; }
 
+  /* A network switch is the one setting that changes which chain real money
+     moves on, so it is guarded the way the mode switch is, and entering the
+     real chain is a choice a person makes once, on purpose. */
+  function netBlocked() { return S.phase !== 'idle' && S.mode === 'wallet'; }
+
   function setNet(v) {
     var want = v === 'mainnet' ? 'mainnet' : 'testnet';
     if (S.net === want) return;
-    /* What was typed belongs to the network it was typed for. It is put away
-       under that one before the other network's own escrow, token and
-       endpoints are read back, and every reading of the chain goes with it:
-       a block height, a timestamp and an escrow record are true of one chain
-       only, and none of them may be shown beside another. */
+    /* The escrow of a running swap lives on the chain it was started on. On the
+       other chain this page would show that chain's escrow, read it for this
+       swap's id and answer the claim and the refund against it - so the switch
+       waits until the swap is done or left behind, the same rule the mode
+       switch follows. */
+    if (netBlocked()) {
+      var m = 'A real swap is running. Finish it, or tap Back, before switching networks.';
+      log('BLOCK', 'the network was not switched while a wallet swap was ' + S.phase, 'c-err');
+      toast(m);
+      if (S.phase === 'paying') { S.note = m; }
+      render();
+      return;
+    }
+    /* The way in is asked for and consented to; the way back is a tap. */
+    if (want === 'mainnet') { askMainnet(); return; }
+    switchNet(want);
+  }
+
+  /* What the network switch actually does once it is allowed. What was typed
+     belongs to the network it was typed for. It is put away under that one
+     before the other network's own escrow, token and endpoints are read back,
+     and every reading of the chain goes with it: a block height, a timestamp
+     and an escrow record are true of one chain only, and none of them may be
+     shown beside another. */
+  function switchNet(want) {
     keepSetup();
     S.net = want;
     applySetup();
@@ -5817,6 +5933,39 @@ contract CleanSwapHTLC {
     if (S.mode === 'wallet' && isAddr(S.contract)) {
       chainProbe().then(function () { if (S.H) refreshChain(); });
     }
+  }
+
+  /* The sheet that stands between the test chain and real money. It changes
+     nothing: the network moves only when the person ticks the box and presses
+     the button, and every other way out of the sheet leaves the chain that was
+     selected exactly where it was. */
+  function askMainnet() {
+    var box = $('netAsk');
+    if (!box) return;
+    var agree = $('netAskAgree'), go = $('netAskGo');
+    if (agree) agree.checked = false;
+    if (go) go.disabled = true;
+    box.hidden = false;
+    S.netAsk = true;
+    log('NET', 'the switch to Arbitrum One asked first: unaudited, real funds, no escrow published');
+    /* The safe answer is where the focus starts: a stray Enter keeps Sepolia. */
+    var stay = $('netAskStay');
+    if (stay) stay.focus();
+    render();
+  }
+
+  function closeNetAsk(quiet) {
+    var box = $('netAsk');
+    if (box) box.hidden = true;
+    if (S.netAsk && !quiet) log('NET', 'the switch to Arbitrum One was left alone; ' + curChain().label + ' stays');
+    S.netAsk = false;
+    render();
+  }
+
+  /* The tick is the consent, so it is the only thing that lights the button. */
+  function netAgreeChanged() {
+    var agree = $('netAskAgree'), go = $('netAskGo');
+    if (go) go.disabled = !(agree && agree.checked);
   }
 
   /* What was typed, checked for shape only: nothing is stored here, so a
@@ -5969,6 +6118,16 @@ contract CleanSwapHTLC {
       openSetup();
     },
     net: function (b) { setNet(b.dataset.v); },
+    /* The two answers to the mainnet sheet. Cancel changes nothing; the button
+       switches only with the tick that lit it, and the check is repeated here
+       so no other path can press it into a switch. */
+    netStay: function () { closeNetAsk(); },
+    netGo: function () {
+      var agree = $('netAskAgree');
+      if (!agree || !agree.checked) return;
+      closeNetAsk(true);
+      switchNet('mainnet');
+    },
     saveSetup: function () {
       applySetupFromForm(function () { chainProbe().then(function () { if (S.H) refreshChain(); }); });
     },
@@ -6205,6 +6364,21 @@ contract CleanSwapHTLC {
     if (!el) return;
     el.addEventListener('input', function () { render(); refreshGate(); });
   });
+
+  /* The mainnet sheet. The box is what enables its button, and Cancel, Escape
+     or a tap on the dimmed page takes the sheet away without touching the
+     selected chain. */
+  var agreeBox = $('netAskAgree');
+  if (agreeBox) agreeBox.addEventListener('change', netAgreeChanged);
+  var netAskBox = $('netAsk');
+  if (netAskBox) {
+    netAskBox.addEventListener('click', function (e) {
+      if (e.target === netAskBox) closeNetAsk();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (!netAskBox.hidden && (e.key === 'Escape' || e.key === 'Esc')) closeNetAsk();
+    });
+  }
 
   loadSetup();
   /* A wallet swap that was running when the page died comes back in the mode

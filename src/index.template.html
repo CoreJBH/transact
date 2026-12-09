@@ -31,6 +31,13 @@
     </div>
   </header>
 
+  <!-- A chain that moves real money says so on every screen, not once: the
+       banner stays for as long as Arbitrum One is the selected chain, and it
+       goes the moment the test chain is back. -->
+  <div class="netwarn" id="netWarn" role="alert" hidden>
+    <span>Mainnet — unaudited contract · real funds at risk</span>
+  </div>
+
   <p class="rate"><span class="dot" id="rateDot"></span><span id="rateTxt">1 BTC ≈ — USDT</span></p>
 
   <!-- Wallet mode only: the Arbitrum the USDT moves on, and whether the escrow
@@ -267,6 +274,29 @@
 <div class="bar"><div class="bar-in">
   <button class="cta" id="primary" data-act="primary" type="button" data-ready="0">Approve</button>
 </div></div>
+
+<!-- The step from the test chain to real money is never a stray tap. The sheet
+     states the three risks, its button stays dark until the box is ticked, and
+     Cancel, Escape or a tap on the dimmed page leaves Sepolia selected. -->
+<div class="netask" id="netAsk" hidden>
+  <div class="netask-card" role="dialog" aria-modal="true" aria-labelledby="netAskTitle" aria-describedby="netAskLead">
+    <p class="netask-h" id="netAskTitle">Switch to Arbitrum One?</p>
+    <p class="netask-lead" id="netAskLead">This chain moves real USDT. Three things are true of the app on it:</p>
+    <ul class="netask-list">
+      <li>The escrow contract has not been audited.</li>
+      <li>A bug or a mistake can lose real money.</li>
+      <li>No escrow is published on this chain yet, so a swap can only run here after you deploy one.</li>
+    </ul>
+    <label class="netask-check" for="netAskAgree">
+      <input id="netAskAgree" type="checkbox">
+      <span>I understand the risk, and I am choosing real funds.</span>
+    </label>
+    <div class="row">
+      <button class="pill" id="netAskStay" data-act="netStay" type="button">Cancel</button>
+      <button class="pill netask-go" id="netAskGo" data-act="netGo" type="button" disabled>Use Arbitrum One</button>
+    </div>
+  </div>
+</div>
 
 <div class="toast" id="toast"></div>
 

@@ -15,6 +15,12 @@
     document.body.dataset.dir = S.direction;
     document.body.dataset.role = sendBtc ? 'maker' : 'taker';
 
+    /* The mainnet warning is not a toast: it stays on the screen for as long as
+       the selected chain is the one that moves real money, and it goes the
+       moment the test chain is back. */
+    var nw = $('netWarn');
+    if (nw) nw.hidden = S.net !== 'mainnet';
+
     $('modePractice').className = S.mode === 'practice' ? 'on' : '';
     $('modeWallet').className = S.mode === 'wallet' ? 'on' : '';
     $('rateDot').className = 'dot ' + (rateKnown() ? 'live' : (S.pstate === 'offline' || S.pstate === 'disagree') ? 'off' : '');
@@ -276,8 +282,12 @@
   function paintSetup() {
     var box = $('setupBox');
     if (!box || box.hidden) return;
-    $('netTest').className = S.net === 'testnet' ? 'on' : '';
-    $('netMain').className = S.net === 'mainnet' ? 'on' : '';
+    $('netTest').className = (S.net === 'testnet' ? 'on' : '') + (netBlocked() ? ' locked' : '');
+    $('netMain').className = (S.net === 'mainnet' ? 'on' : '') + (netBlocked() ? ' locked' : '');
+    /* Dimmed, not `disabled`: the tap is still taken, and what it gets is the
+       sentence that says why this is not the moment. */
+    $('netTest').dataset.locked = netBlocked() ? '1' : '0';
+    $('netMain').dataset.locked = netBlocked() ? '1' : '0';
     $('contractIn').value = S.contract;
     $('tokenIn').value = S.token || '';
     $('rpcIn').value = S.rpc || '';

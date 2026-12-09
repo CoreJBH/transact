@@ -9,14 +9,39 @@
   }
   function closeSetup() { var box = $('setupBox'); if (box) box.hidden = true; }
 
+  /* A network switch is the one setting that changes which chain real money
+     moves on, so it is guarded the way the mode switch is, and entering the
+     real chain is a choice a person makes once, on purpose. */
+  function netBlocked() { return S.phase !== 'idle' && S.mode === 'wallet'; }
+
   function setNet(v) {
     var want = v === 'mainnet' ? 'mainnet' : 'testnet';
     if (S.net === want) return;
-    /* What was typed belongs to the network it was typed for. It is put away
-       under that one before the other network's own escrow, token and
-       endpoints are read back, and every reading of the chain goes with it:
-       a block height, a timestamp and an escrow record are true of one chain
-       only, and none of them may be shown beside another. */
+    /* The escrow of a running swap lives on the chain it was started on. On the
+       other chain this page would show that chain's escrow, read it for this
+       swap's id and answer the claim and the refund against it - so the switch
+       waits until the swap is done or left behind, the same rule the mode
+       switch follows. */
+    if (netBlocked()) {
+      var m = 'A real swap is running. Finish it, or tap Back, before switching networks.';
+      log('BLOCK', 'the network was not switched while a wallet swap was ' + S.phase, 'c-err');
+      toast(m);
+      if (S.phase === 'paying') { S.note = m; }
+      render();
+      return;
+    }
+    /* The way in is asked for and consented to; the way back is a tap. */
+    if (want === 'mainnet') { askMainnet(); return; }
+    switchNet(want);
+  }
+
+  /* What the network switch actually does once it is allowed. What was typed
+     belongs to the network it was typed for. It is put away under that one
+     before the other network's own escrow, token and endpoints are read back,
+     and every reading of the chain goes with it: a block height, a timestamp
+     and an escrow record are true of one chain only, and none of them may be
+     shown beside another. */
+  function switchNet(want) {
     keepSetup();
     S.net = want;
     applySetup();
@@ -33,6 +58,39 @@
     if (S.mode === 'wallet' && isAddr(S.contract)) {
       chainProbe().then(function () { if (S.H) refreshChain(); });
     }
+  }
+
+  /* The sheet that stands between the test chain and real money. It changes
+     nothing: the network moves only when the person ticks the box and presses
+     the button, and every other way out of the sheet leaves the chain that was
+     selected exactly where it was. */
+  function askMainnet() {
+    var box = $('netAsk');
+    if (!box) return;
+    var agree = $('netAskAgree'), go = $('netAskGo');
+    if (agree) agree.checked = false;
+    if (go) go.disabled = true;
+    box.hidden = false;
+    S.netAsk = true;
+    log('NET', 'the switch to Arbitrum One asked first: unaudited, real funds, no escrow published');
+    /* The safe answer is where the focus starts: a stray Enter keeps Sepolia. */
+    var stay = $('netAskStay');
+    if (stay) stay.focus();
+    render();
+  }
+
+  function closeNetAsk(quiet) {
+    var box = $('netAsk');
+    if (box) box.hidden = true;
+    if (S.netAsk && !quiet) log('NET', 'the switch to Arbitrum One was left alone; ' + curChain().label + ' stays');
+    S.netAsk = false;
+    render();
+  }
+
+  /* The tick is the consent, so it is the only thing that lights the button. */
+  function netAgreeChanged() {
+    var agree = $('netAskAgree'), go = $('netAskGo');
+    if (go) go.disabled = !(agree && agree.checked);
   }
 
   /* What was typed, checked for shape only: nothing is stored here, so a
@@ -185,6 +243,16 @@
       openSetup();
     },
     net: function (b) { setNet(b.dataset.v); },
+    /* The two answers to the mainnet sheet. Cancel changes nothing; the button
+       switches only with the tick that lit it, and the check is repeated here
+       so no other path can press it into a switch. */
+    netStay: function () { closeNetAsk(); },
+    netGo: function () {
+      var agree = $('netAskAgree');
+      if (!agree || !agree.checked) return;
+      closeNetAsk(true);
+      switchNet('mainnet');
+    },
     saveSetup: function () {
       applySetupFromForm(function () { chainProbe().then(function () { if (S.H) refreshChain(); }); });
     },

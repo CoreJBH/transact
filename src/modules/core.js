@@ -90,6 +90,7 @@
     direction: 'btc2u',             /* what leaves this phone: btc2u sends BTC, u2b sends USDT */
     phase: 'idle',                  /* idle | locking | paying | paid | settled | refunded */
     net: 'testnet',                 /* testnet (Arbitrum Sepolia) | mainnet (Arbitrum One) */
+    netAsk: false,                  /* the mainnet sheet is on screen, waiting for an answer */
     /* One escrow, one token and one endpoint list per network: the three
        fields below are the ones the selected network owns, and setups keeps
        the other network's while it is not selected. */

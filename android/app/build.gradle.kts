@@ -60,8 +60,8 @@ android {
         applicationId = "com.corejbh.cleanswap"
         minSdk = 24
         targetSdk = 34
-        versionCode = 25
-        versionName = "0.7.2"
+        versionCode = 26
+        versionName = "0.7.3"
         resourceConfigurations += listOf("en", "ko")
     }
 

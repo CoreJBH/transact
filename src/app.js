@@ -114,6 +114,19 @@
    deployed under, and a `cleanswap:` code is still what this page writes and
    reads: it is the format two phones agree on, not a label.
 
+   v0.7.3 puts the first mainnet guard in front of the chain that moves real
+   money, and leaves the default where it was: the page still opens on
+   Arbitrum Sepolia. Entering Arbitrum One is asked for on a sheet that states
+   the three things a person is choosing - the escrow contract is not audited,
+   real money can be lost, and no escrow is published on that chain yet - and
+   the chain changes only when the box is ticked and its button pressed.
+   Cancel, Escape or a tap on the dimmed page leaves Sepolia selected and
+   stored; nothing is asked twice. While Arbitrum One is selected a slim
+   warning strip stands on every screen rather than a toast that fades, and a
+   running wallet swap holds its network the way it holds its mode: the escrow
+   its USDT was locked in lives on the chain it was started on, and the other
+   chain's escrow would be read for this swap's id.
+
    The source is one script built out of src/modules/, one file per
    responsibility (core, storage, chain, wallet, crypto, swap, gate, render,
    actions, price, ui, boot, and the bridge), spliced into this wrapper by

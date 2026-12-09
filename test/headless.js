@@ -486,6 +486,9 @@ const view = (pg) => pg.evaluate(() => {
     txRow: vis('txRow'),
     chainRow: vis('chainRow'),
     chainTxt: t('chainTxt').textContent,
+    netWarn: vis('netWarn'),
+    netWarnTxt: t('netWarn').textContent.trim(),
+    netAsk: vis('netAsk'),
     setup: vis('setupBox'),
     setupHint: t('setupHint').textContent,
     rcNet: t('rcNet').textContent,
@@ -847,10 +850,88 @@ const view = (pg) => pg.evaluate(() => {
   check('head: the highest head is the one on screen', headOut.block === CHAIN.block + 9, String(headOut.block));
 
   /* One escrow, one token, one endpoint list per network: a mainnet address
-     never becomes a testnet one, and coming back brings the right set back. */
+     never becomes a testnet one, and coming back brings the right set back.
+     And the step onto the chain that moves real money is asked for and
+     consented to: the sheet states the three risks, its button waits for the
+     tick, and every way out that is not that tick leaves Sepolia selected. */
   const MAIN_CONTRACT = '0x2b1e7d4c9a6f3058b1ce42d7a890f3c5e6721b04';
+  const askView = () => page.evaluate(() => {
+    const box = document.getElementById('netAsk');
+    const txt = box.innerText;
+    return {
+      net: window.CLEANSWAP.state.net, ask: window.CLEANSWAP.state.netAsk, open: !box.hidden,
+      unaudited: /not been audited/i.test(txt),
+      funds: /real money/i.test(txt) && /real USDT/i.test(txt),
+      none: /No escrow is published/i.test(txt),
+      go: document.getElementById('netAskGo').disabled,
+      focus: (document.activeElement && document.activeElement.id) || '',
+      warn: !document.getElementById('netWarn').hidden
+    };
+  });
   await page.click('#netMain');
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(350);
+  let ask = await askView();
+  check('mainnet: the switch asks first, and Sepolia is still the selected chain',
+    ask.open && ask.ask && ask.net === 'testnet', JSON.stringify(ask));
+  check('mainnet: the sheet states the three risks it is asking about',
+    ask.unaudited && ask.funds && ask.none, [ask.unaudited, ask.funds, ask.none].join('/'));
+  check('mainnet: its button stays dark until the box is ticked', ask.go === true, String(ask.go));
+  check('mainnet: and the focus starts on Cancel, the answer that keeps Sepolia',
+    ask.focus === 'netAskStay', ask.focus);
+  check('mainnet: no warning banner is on the screen before the switch is made', ask.warn === false, String(ask.warn));
+  await page.screenshot({ path: path.join(SHOTS, 'v73-mainnet-ask.png') });
+  /* pressing the dark button is not consent: nothing on this page moves */
+  await page.evaluate(() => document.getElementById('netAskGo').click());
+  await page.waitForTimeout(250);
+  ask = await askView();
+  check('mainnet: a press without the tick switches nothing',
+    ask.net === 'testnet' && ask.open, JSON.stringify([ask.net, ask.open]));
+  await page.click('#netAskStay');
+  await page.waitForTimeout(300);
+  ask = await askView();
+  const cancelStore = await page.evaluate(() => JSON.parse(localStorage.getItem('cleanswap.setup.v1')).net);
+  check('mainnet: Cancel closes the sheet and leaves Sepolia selected and stored',
+    !ask.open && !ask.ask && ask.net === 'testnet' && cancelStore === 'testnet',
+    JSON.stringify([ask.open, ask.net, cancelStore]));
+  /* Escape and a tap on the dimmed page are the same answer */
+  await page.click('#netMain');
+  await page.waitForTimeout(250);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  ask = await askView();
+  check('mainnet: Escape closes it too, with Sepolia still selected',
+    !ask.open && ask.net === 'testnet', JSON.stringify([ask.open, ask.net]));
+  await page.click('#netMain');
+  await page.waitForTimeout(250);
+  await page.mouse.click(6, 6);
+  await page.waitForTimeout(300);
+  ask = await askView();
+  check('mainnet: a tap outside the sheet is a no, not a yes',
+    !ask.open && ask.net === 'testnet', JSON.stringify([ask.open, ask.net]));
+
+  /* the tick is the consent, and it is what lights the button */
+  await page.click('#netMain');
+  await page.waitForTimeout(250);
+  await page.click('#netAskAgree');
+  await page.waitForTimeout(200);
+  ask = await askView();
+  check('mainnet: ticking the box is what lights its button', ask.go === false, String(ask.go));
+  await page.click('#netAskGo');
+  await page.waitForTimeout(500);
+  ask = await askView();
+  const onMainBanner = await page.evaluate(() => ({
+    warn: !document.getElementById('netWarn').hidden,
+    txt: document.getElementById('netWarn').innerText,
+    stored: JSON.parse(localStorage.getItem('cleanswap.setup.v1')).net
+  }));
+  check('mainnet: the ticked box and the button are what switch the chain',
+    ask.net === 'mainnet' && !ask.open && onMainBanner.stored === 'mainnet',
+    JSON.stringify([ask.net, ask.open, onMainBanner.stored]));
+  check('mainnet: the warning banner is on the screen once the chain is the real one',
+    onMainBanner.warn && /UNAUDITED/i.test(onMainBanner.txt) && /REAL FUNDS AT RISK/i.test(onMainBanner.txt),
+    onMainBanner.txt);
+  await page.screenshot({ path: path.join(SHOTS, 'v73-mainnet-banner.png') });
+
   const onMain = await page.evaluate(() => {
     const s = window.CLEANSWAP.state;
     return { net: s.net, contract: s.contract, token: s.token, rpc: s.rpc, block: s.block, chain: s.chain };
@@ -877,15 +958,34 @@ const view = (pg) => pg.evaluate(() => {
     !!stored && stored.net === 'mainnet' && stored.nets.mainnet.contract === MAIN_CONTRACT &&
     stored.nets.testnet.contract === CONTRACT && stored.nets.testnet.token === TOKEN && stored.nets.testnet.rpc === RPC,
     JSON.stringify(stored && stored.nets));
+
+  /* The warning is a standing one, not a toast: it survives a save, a mode
+     change and every re-render, and only the switch back takes it away. */
+  const warnAfterSave = await page.evaluate(() => !document.getElementById('netWarn').hidden);
+  await page.click('#modePractice');
+  await page.waitForTimeout(400);
+  const warnInPractice = await page.evaluate(() => !document.getElementById('netWarn').hidden);
+  await page.click('#modeWallet');
+  await page.waitForTimeout(500);
+  const warnBackInWallet = await page.evaluate(() => !document.getElementById('netWarn').hidden);
+  check('mainnet: the banner stays on the screen through a save and a mode change',
+    warnAfterSave && warnInPractice && warnBackInWallet,
+    [warnAfterSave, warnInPractice, warnBackInWallet].join('/'));
+
+  /* the mode switch folds the setup panel away; the chain buttons live in it */
+  if (!(await page.isVisible('#setupBox'))) await page.click('#chainRow');
+  await page.waitForTimeout(300);
   await page.click('#netTest');
   await page.waitForTimeout(1100);
   const backOnTest = await page.evaluate(() => {
     const s = window.CLEANSWAP.state;
-    return { net: s.net, contract: s.contract, token: s.token, rpc: s.rpc };
+    return { net: s.net, contract: s.contract, token: s.token, rpc: s.rpc, warn: !document.getElementById('netWarn').hidden };
   });
   check('net: switching back brings the testnet escrow, token and endpoint, not the mainnet one',
     backOnTest.net === 'testnet' && backOnTest.contract === CONTRACT && backOnTest.token === TOKEN && backOnTest.rpc === RPC,
     JSON.stringify(backOnTest));
+  check('net: the way back is one tap, and the warning goes with the chain',
+    backOnTest.warn === false, String(backOnTest.warn));
   check('net: the field shows the testnet escrow again',
     (await page.inputValue('#contractIn')) === CONTRACT, await page.inputValue('#contractIn'));
 
@@ -4239,6 +4339,41 @@ const view = (pg) => pg.evaluate(() => {
     modeKept.mode === 'wallet' && modeKept.phase === 'locking' && /A real swap is running/.test(modeKept.toast),
     JSON.stringify(modeKept));
 
+  /* And it is not switched off its chain either: the escrow this USDT was
+     locked in lives on the selected network, and the other one's escrow would
+     be read for this swap's id. The buttons say it is not the moment. */
+  await openSetupOn(v);
+  await v.click('#netMain');
+  await v.waitForTimeout(350);
+  const netKept = await v.evaluate(() => ({
+    net: window.CLEANSWAP.state.net, open: !document.getElementById('netAsk').hidden,
+    toast: document.getElementById('toast').textContent,
+    dim: document.getElementById('netMain').dataset.locked,
+    cls: document.getElementById('netMain').className
+  }));
+  check('net: a real swap is not switched to the other chain',
+    netKept.net === 'testnet' && !netKept.open && /A real swap is running/.test(netKept.toast),
+    JSON.stringify(netKept));
+  check('net: the network buttons are dimmed while the swap runs',
+    netKept.dim === '1' && /locked/.test(netKept.cls), netKept.dim + ' / ' + netKept.cls);
+  /* the same rule holds the other way round: a chain is not left under a
+     running swap either (driven at the guard, since this page is on its own) */
+  const leaveBlocked = await v.evaluate(() => {
+    const s = window.CLEANSWAP.state;
+    const was = s.net;
+    s.net = 'mainnet';
+    document.getElementById('netTest').click();
+    const out = { net: s.net, toast: document.getElementById('toast').textContent };
+    s.net = was;
+    window.CLEANSWAP.render();
+    return out;
+  });
+  check('net: a running swap is not moved to the test chain either',
+    leaveBlocked.net === 'mainnet' && /A real swap is running/.test(leaveBlocked.toast),
+    JSON.stringify([leaveBlocked.net, leaveBlocked.toast]));
+  /* the panel opened for these checks is folded away again */
+  if (await v.isVisible('#setupBox')) await v.click('#chainRow');
+
   /* the lock lands in another wallet; its hash comes back and the swap waits */
   const lockTxV = '0x' + 'ba'.repeat(32);
   const LOCKERV = '0x5c1d3f8a92b04e67d1a8c3f5027be64d89a0c1f3';
@@ -4991,6 +5126,43 @@ const view = (pg) => pg.evaluate(() => {
   await rc.evaluate(() => window.localStorage.removeItem('cleanswap.swap.v1'));
   check('resume: no page errors through the recovery', RC.errs.length === 0, RC.errs.join(' | '));
   await RC.c.close();
+
+  /* A phone that has already chosen the real chain opens on it, with the
+     warning already standing: the choice is not asked over on every launch,
+     and the banner is the reminder that it is still in force. */
+  const M = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  const mp = await M.newPage();
+  const mErrs = [];
+  mp.on('pageerror', e => mErrs.push(e.message));
+  await mp.addInitScript(() => {
+    try {
+      localStorage.setItem('cleanswap.setup.v1', JSON.stringify({
+        net: 'mainnet',
+        nets: { testnet: { contract: '', token: '', rpc: '' }, mainnet: { contract: '', token: '', rpc: '' } }
+      }));
+    } catch (e) { /* a browser without storage simply forgets the choice */ }
+  });
+  await quoteMock(mp);
+  await mp.goto(URL, { waitUntil: 'load' });
+  await mp.waitForFunction(() => window.CLEANSWAP && window.CLEANSWAP.state.pstate !== 'loading', null, { timeout: 20000 });
+  await mp.waitForTimeout(400);
+  const bootMain = await mp.evaluate(() => ({
+    net: window.CLEANSWAP.state.net, mode: window.CLEANSWAP.state.mode,
+    warn: !document.getElementById('netWarn').hidden,
+    warnTxt: document.getElementById('netWarn').innerText,
+    ask: !document.getElementById('netAsk').hidden
+  }));
+  check('mainnet: a phone that chose the real chain opens on it with the warning already up',
+    bootMain.net === 'mainnet' && bootMain.warn && !bootMain.ask && /UNAUDITED/.test(bootMain.warnTxt),
+    JSON.stringify(bootMain));
+  await mp.click('#modeWallet');
+  await mp.waitForTimeout(350);
+  const bootChain = await view(mp);
+  check('mainnet: and its chain line names Arbitrum One, not the test chain',
+    /^Arbitrum One/.test(bootChain.chainTxt) && bootChain.netWarn, bootChain.chainTxt);
+  check('mainnet: no page errors on a page that starts on the real chain', mErrs.length === 0, mErrs.join(' | '));
+  await mp.screenshot({ path: path.join(SHOTS, 'v73-mainnet-boot.png') });
+  await M.close();
 
   await browser.close();
 

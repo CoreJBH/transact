@@ -29,6 +29,21 @@
     el.addEventListener('input', function () { render(); refreshGate(); });
   });
 
+  /* The mainnet sheet. The box is what enables its button, and Cancel, Escape
+     or a tap on the dimmed page takes the sheet away without touching the
+     selected chain. */
+  var agreeBox = $('netAskAgree');
+  if (agreeBox) agreeBox.addEventListener('change', netAgreeChanged);
+  var netAskBox = $('netAsk');
+  if (netAskBox) {
+    netAskBox.addEventListener('click', function (e) {
+      if (e.target === netAskBox) closeNetAsk();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (!netAskBox.hidden && (e.key === 'Escape' || e.key === 'Esc')) closeNetAsk();
+    });
+  }
+
   loadSetup();
   /* A wallet swap that was running when the page died comes back in the mode
      it was running in: the record is read before the first paint, so the phone

@@ -12,7 +12,7 @@
   <img alt="solc 0.8.26" src="https://img.shields.io/badge/contract-solc%200.8.26-0f9d6e">
   <img alt="tests passing" src="https://img.shields.io/badge/tests-618%20passing-0f9d6e">
   <img alt="arbitrum" src="https://img.shields.io/badge/chain-Arbitrum%20Sepolia%20%2F%20One-0f9d6e">
-  <img alt="android 0.7.2" src="https://img.shields.io/badge/android-0.7.2-0f9d6e">
+  <img alt="android 0.7.3" src="https://img.shields.io/badge/android-0.7.3-0f9d6e">
   <img alt="english only" src="https://img.shields.io/badge/UI-English%20only-0f9d6e">
 </p>
 
@@ -51,18 +51,18 @@ reads the chain and verifies the terms, and the wallet signs.
 
 | | |
 | --- | --- |
-| Release | [**TransAct v0.7.2** (versionCode 25)](https://github.com/CoreJBH/transact/releases/tag/v0.7.2) - the latest |
-| APK | [`transact-v0.7.2-vc25.apk`](https://github.com/CoreJBH/transact/releases/download/v0.7.2/transact-v0.7.2-vc25.apk) - 227,487 bytes |
-| APK SHA-256 | `45b5a65978bd1a64549d2029f372395161dca443dd0deca19f90f614872d6e42` |
+| Release | [**TransAct v0.7.3** (versionCode 26)](https://github.com/CoreJBH/transact/releases/tag/v0.7.3) - the latest |
+| APK | [`transact-v0.7.3-vc26.apk`](https://github.com/CoreJBH/transact/releases/download/v0.7.3/transact-v0.7.3-vc26.apk) - 230,175 bytes |
+| APK SHA-256 | `7bf75d419d3c30a7d426c94c0850ec0baa47ac176d692193ee337f0ffbe8bbf8` |
 | Signing certificate SHA-256 | `888a76ed67b3def1ffdf815e5274848bc2f9de9cdf1a8c94b8d8fb29e68d1bc2` |
-| Package | `com.corejbh.cleanswap` - installs over 0.7.1 as an update of the same app |
+| Package | `com.corejbh.cleanswap` - installs over 0.7.2 as an update of the same app |
 | Android | 7.0 (API 24) or newer |
 
 ```bash
-curl -LO https://github.com/CoreJBH/transact/releases/download/v0.7.2/transact-v0.7.2-vc25.apk
-sha256sum transact-v0.7.2-vc25.apk
-# 45b5a65978bd1a64549d2029f372395161dca443dd0deca19f90f614872d6e42
-apksigner verify --print-certs transact-v0.7.2-vc25.apk
+curl -LO https://github.com/CoreJBH/transact/releases/download/v0.7.3/transact-v0.7.3-vc26.apk
+sha256sum transact-v0.7.3-vc26.apk
+# 7bf75d419d3c30a7d426c94c0850ec0baa47ac176d692193ee337f0ffbe8bbf8
+apksigner verify --print-certs transact-v0.7.3-vc26.apk
 # Signer #1 certificate DN: CN=CleanSwap, O=CoreJBH, C=KR
 # Signer #1 certificate SHA-256 digest: 888a76ed67b3def1ffdf815e5274848bc2f9de9cdf1a8c94b8d8fb29e68d1bc2
 ```
@@ -86,6 +86,14 @@ rehearse the whole flow before any real USDT is involved.
   that the endpoint and the contract are really there before anything is approved, and
   `eth_getTransactionReceipt` for a transaction a wallet sent. With two or more endpoints, a state
   that money depends on is believed only when two of them answer the same thing.
+* **The real chain is entered on purpose.** The page opens on Arbitrum Sepolia. Choosing
+  **Arbitrum One** in Setup brings a sheet that states three things - the escrow contract is not
+  audited, real funds can be lost, and no escrow is published on that chain yet - and the chain
+  changes only after its box is ticked and its button pressed. Cancel, Escape or a tap on the
+  dimmed page keeps Sepolia selected and stored. While Arbitrum One is selected, a slim
+  `MAINNET — UNAUDITED CONTRACT · REAL FUNDS AT RISK` strip stands on every screen (not a toast),
+  and a wallet swap in progress holds its network the way it holds its mode: the escrow its USDT
+  was locked in lives on the chain it was started on.
 * **The swap id is the terms plus the funding address.** `swapId = sha256(abi.encodePacked(hashlock,
   sender, receiver, token, amount, timelock))`. The side that funds the escrow knows the id from its
   own wallet; the other side gets the address from the funding side's code, or from the lock
@@ -312,7 +320,7 @@ test/
                              one https document, mixed content off, release signing fail-closed
   verify-english.py          Hangul must be 0 in every text file, path and commit
   run-all.sh                 everything above with the right env
-android/                     WebView wrapper (com.corejbh.cleanswap, v0.7.2, versionCode 25)
+android/                     WebView wrapper (com.corejbh.cleanswap, v0.7.3, versionCode 26)
 ```
 
 ## Build
@@ -337,7 +345,7 @@ All suites pass on this tree:
 
 | Suite | What it covers | Result |
 | --- | --- | --- |
-| `test/headless.js` — Playwright against a mock Arbitrum JSON-RPC endpoint | the three steps in both modes, the direction flip, every refused invoice, address and window, the `cleanswap:` code round trip, the wallet hand-off, the on-chain verdicts, the cross-checked price and the CSP | **618/618** |
+| `test/headless.js` — Playwright against a mock Arbitrum JSON-RPC endpoint | the three steps in both modes, the direction flip, every refused invoice, address and window, the `cleanswap:` code round trip, the wallet hand-off, the on-chain verdicts, the cross-checked price, the mainnet sheet and its standing banner, and the CSP | **638/638** |
 | `test/contract-evm.py` — solc 0.8.26 and py-evm, plus `eth_abi` | the escrow's real bytecode: `lock`, `claim`, `refund`, the timelock bounds, fee and no-bool tokens, a re-entering token, and the exact calldata the page builds | **58/58** |
 | `test/invoice-crosscheck.py` — an independent BOLT11 decoder and OpenSSL | every invoice the app mints: bech32, signature recovery, amount, expiry, and BOLT #11's own vectors | **79/79** |
 | `test/qr-crosscheck.py` — `python-qrcode` | every module of every mask across eight payloads | **64/64** |
@@ -355,21 +363,26 @@ suite.
 ## Deploying the escrow (once per network)
 
 1. Wallet mode -> the chain line -> **Setup**.
-2. Pick the network. **Copy bytecode**, open **Remix**, paste it as one file with the `// SPDX`
-   line removed (or paste `contracts/CleanSwapHTLC.sol` from this repository and compile with
-   solc 0.8.26), deploy with your wallet - Sepolia for a rehearsal.
+2. Pick the network. **Arbitrum One** asks first: the sheet states that the contract is unaudited,
+   that real funds can be lost and that no escrow is published there yet, and the chain changes
+   only with the box ticked and the button pressed. From then on the warning strip stands on every
+   screen until Sepolia is chosen again. **Copy bytecode**, open **Remix**, paste it as one file
+   with the `// SPDX` line removed (or paste `contracts/CleanSwapHTLC.sol` from this repository and
+   compile with solc 0.8.26), deploy with your wallet - Sepolia for a rehearsal.
 3. Copy the deployed address, and the token address (deploy `TestUSDT.sol` on Sepolia and tap its
    `faucet()`; on One it is USDT's own contract), into Setup and **Save**.
 4. `Check` reads the chain and tells you the escrow reads like the swap contract. Everything else
    stays on the phone; the other phone learns the address from a `cleanswap:` code.
 
 Each network keeps its own escrow, token and endpoint list: switching the network in Setup shows
-that network's set, and nothing typed for one is read while the other is selected.
+that network's set, and nothing typed for one is read while the other is selected. A wallet swap in
+progress keeps its network: the network buttons are dimmed and a tap says the switch waits until
+the swap is finished or left behind.
 
 ## Android wrapper
 
 `android/` is a dependency-free `WebView` shell (package `com.corejbh.cleanswap`, `versionName
-0.7.2`, `versionCode 25`). The launch screen is drawn in the shell as well: `SplashView` paints the
+0.7.3`, `versionCode 26`). The launch screen is drawn in the shell as well: `SplashView` paints the
 arrows on their tile under a mint glow, the `TRANSACT` wordmark and the app's one line, fades in and
 out over about a second, and is then removed from the frame - the WebView loads underneath it the
 whole time, so no swap waits for it. On Android 12 and later the theme hands the system splash the
@@ -436,6 +449,13 @@ nothing.
 
 * This is a **prototype**. The contract is minimal by design and **has not been audited**; do not
   escrow real value with it. On Arbitrum One, real USDT is real money.
+* The mainnet guard shipped in 0.7.3 is the **first stage** and says no more than it is: it asks
+  before the chain changes, states the three risks on that sheet, keeps a standing warning on every
+  screen while Arbitrum One is selected, and holds a running swap's network. It does not make the
+  contract audited, and it does not publish an escrow on Arbitrum One - `CHAINS.mainnet.escrows` is
+  still empty, so a swap there still needs an escrow deployed and pointed at in Setup. A consent is
+  remembered as the chain choice itself, so a phone that already chose Arbitrum One opens on it with
+  the warning up rather than asking on every launch.
 * The app reads the chain and builds calls; it never signs. Anything it says is settled on-chain is
   read from the contract, and everything else it says is a sentence, not a receipt.
 * The read path is the page's own JSON-RPC client against public endpoints (or the ones you set).
