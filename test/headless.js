@@ -65,6 +65,9 @@ const BUILD = path.resolve(__dirname, '..', 'build');
    app's signature check is measured against something it did not make. */
 const VECTORS = JSON.parse(fs.readFileSync(path.join(__dirname, 'bolt11-vectors.json'), 'utf8'));
 const vector = (name) => VECTORS.cases.find(c => c.name === name).invoice;
+/* The window the suite's swaps run on: long enough to outlast the bitcoin
+   payment of an ordinary invoice, which is what the gate asks for. */
+const WINDOW = 72 * 3600;
 const URL = 'file://' + APP;
 const HANGUL = /[\uac00-\ud7af]/;
 /* words that must never reach the screen: symbol names, hashes, raw payloads */
@@ -1051,7 +1054,7 @@ const view = (pg) => pg.evaluate(() => {
   /* The partner funds the escrow, so the partner's code says which address the
      escrow will be read under: that address is part of the swap id. */
   const unitsW = await page.evaluate(() => window.CLEANSWAP.usdtUnits());
-  const t2W = Math.floor(Date.now() / 1000) + 7200;
+  const t2W = Math.floor(Date.now() / 1000) + 48 * 3600;
   const USER_ADDR = '0x7a3c9b1e5d84f0a2c6b7390e14d8f52a6c9b0e71';
   const partnerCode = swapCodeOf({
     dir: 'u2b', sats: 50000, units: unitsW, t2: t2W, h: H2,
@@ -1103,7 +1106,7 @@ const view = (pg) => pg.evaluate(() => {
     window.CLEANSWAP.state.price = 90000;
     window.CLEANSWAP.state.pstate = 'live';
   });
-  const t2rg = Math.floor(Date.now() / 1000) + 7200;
+  const t2rg = Math.floor(Date.now() / 1000) + WINDOW;
   const fairCode = swapCodeOf({ dir: 'u2b', sats: 50000, units: 45000000, t2: t2rg });
   const skewCode = swapCodeOf({ dir: 'u2b', sats: 50000, units: 60000000, t2: t2rg + 10 });
   await rgp.evaluate(c => window.CLEANSWAP.applyCode(c), fairCode);
@@ -1168,23 +1171,29 @@ const view = (pg) => pg.evaluate(() => {
   await page.screenshot({ path: path.join(SHOTS, 'v50-paying.png') });
 
   /* The escrow window is measured by the chain as well as by the phone: a node
-     that has moved on says the window is closing even while this phone's clock
-     still shows minutes left, and paying then is how a payer loses. */
+     that has moved on says too little of the window is left even while this
+     phone's clock still shows two days, and paying then is how a payer loses. */
   const realChainTs = CHAIN.blockTs;
-  CHAIN.blockTs = Math.floor(Date.now() / 1000) + 7200 - 300;
+  CHAIN.blockTs = Math.floor(Date.now() / 1000) + 23 * 3600;   /* as far ahead as a head is believed */
   const clockCalls = CHAIN.calls.length;
   await page.click('#primary');                 /* I paid */
   await page.waitForTimeout(900);
   w = await view(page);
   check('clock: a chain past the window refuses to pay, though the phone says there is time',
-    w.phase === 'paying' && /window is closing/.test(w.toast), w.phase + ' · ' + w.toast);
+    w.phase === 'paying' && /could go back before the sats land/.test(w.toast), w.phase + ' · ' + w.toast);
   check('clock: the block time was read from the chain for that answer',
     CHAIN.calls.slice(clockCalls).some(c => c.method === 'eth_getBlockByNumber'),
     CHAIN.calls.slice(clockCalls).map(c => c.method).join(','));
   check('clock: moving the phone back does not reopen the window',
     await page.evaluate(() => { const s = window.CLEANSWAP.state; s.sim = -7200; const t = window.CLEANSWAP.effNow(); s.sim = 0; return t; })
       >= CHAIN.blockTs, String(CHAIN.blockTs));
+  check('clock: and the invoice is off the screen until there is time again', !w.payRowInv, String(w.payRowInv));
   CHAIN.blockTs = realChainTs;
+  await page.evaluate(() => {
+    const C = window.CLEANSWAP, S = C.state;
+    S.blockTs = 0; S.blockTsAt = 0; S.note = ''; S.lateTap = null;
+    C.render();
+  });
   await page.waitForTimeout(200);
 
   await page.click('[data-act="payQrInv"]');
@@ -1413,7 +1422,7 @@ const view = (pg) => pg.evaluate(() => {
   check('window: the lock is picked up on the next check', w.phase === 'paid', w.phase);
 
   /* the window passes: the refund opens, and only a refunded record closes it */
-  await p6.evaluate(() => { window.CLEANSWAP.state.sim = 7300; window.CLEANSWAP.render(); });
+  await p6.evaluate(() => { window.CLEANSWAP.state.sim = window.CLEANSWAP.T2_SPAN + 100; window.CLEANSWAP.render(); });
   await p6.waitForTimeout(300);
   w = await view(p6);
   check('window: after the window the refund is offered', w.refundBtn, String(w.refundBtn));
@@ -1789,7 +1798,7 @@ const view = (pg) => pg.evaluate(() => {
   await ps.click('#modeWallet');
   await ps.waitForTimeout(250);
   const SETUP_KEY = 'cleanswap.setup.v1';
-  const t2s = Math.floor(Date.now() / 1000) + 7200;
+  const t2s = Math.floor(Date.now() / 1000) + WINDOW;
   const unitsS = await ps.evaluate(() => window.CLEANSWAP.usdtUnits());
   const UNKNOWN_ESCROW = '0x' + 'de'.repeat(20);
 
@@ -1855,10 +1864,10 @@ const view = (pg) => pg.evaluate(() => {
   /* Amounts in a code are decimal text, read in BigInt: a token amount above
      2^53 is refused rather than rounded into a different swap. */
   const hugeUnits = swapCodeOf({ dir: 'u2b', sats: 50000, units: '9007199254740993',
-    t2: Math.floor(Date.now() / 1000) + 7200, h: H2, a: USER_ADDR, net: 't', contract: OFFICIAL, locker: PARTNER });
+    t2: Math.floor(Date.now() / 1000) + WINDOW, h: H2, a: USER_ADDR, net: 't', contract: OFFICIAL, locker: PARTNER });
   const tookHuge = await ps.evaluate((c) => window.CLEANSWAP.applyCode(c), hugeUnits);
   const textUnits = swapCodeOf({ dir: 'u2b', sats: '50000', units: String(unitsS),
-    t2: String(Math.floor(Date.now() / 1000) + 7200), h: H2, a: USER_ADDR });
+    t2: String(Math.floor(Date.now() / 1000) + WINDOW), h: H2, a: USER_ADDR });
   const tookText = await ps.evaluate((c) => window.CLEANSWAP.applyCode(c), textUnits);
   check('amounts: a code whose token amount does not fit a number is refused',
     tookHuge === false && await ps.evaluate(() => window.CLEANSWAP.state.units) === Number(unitsS),
@@ -1885,7 +1894,7 @@ const view = (pg) => pg.evaluate(() => {
   const attacker = '0x' + 'ee'.repeat(20);
   const mine = '0x' + '7a'.repeat(20);
   const takeCode = await pac.evaluate((c) => window.CLEANSWAP.applyCode(c), swapCodeOf({
-    dir: 'u2b', sats: 50000, units: unitsS, t2: Math.floor(Date.now() / 1000) + 7200, a: attacker
+    dir: 'u2b', sats: 50000, units: unitsS, t2: Math.floor(Date.now() / 1000) + WINDOW, a: attacker
   }));
   const afterTake = await pac.evaluate(() => ({
     dir: document.body.dataset.dir,
@@ -1902,7 +1911,7 @@ const view = (pg) => pg.evaluate(() => {
 
   /* the other direction: the code's address is the partner's own destination */
   const sendSide = await pac.evaluate((c) => window.CLEANSWAP.applyCode(c), swapCodeOf({
-    dir: 'btc2u', sats: 50000, units: unitsS, t2: Math.floor(Date.now() / 1000) + 7200, a: mine
+    dir: 'btc2u', sats: 50000, units: unitsS, t2: Math.floor(Date.now() / 1000) + WINDOW, a: mine
   }));
   const afterSend = await pac.evaluate(() => ({
     dir: document.body.dataset.dir, field: document.getElementById('addrIn').value,
@@ -1926,23 +1935,24 @@ const view = (pg) => pg.evaluate(() => {
   await pw.click('[data-act="saveSetup"]');
   await pw.waitForTimeout(800);
   await pw.click('#chainRow');
-  const t2w = Math.floor(Date.now() / 1000) + 7200;
+  const t2w = Math.floor(Date.now() / 1000) + WINDOW;
   await pw.evaluate((args) => { window.CLEANSWAP.applyCode(args.c); }, {
     c: swapCodeOf({ dir: 'u2b', sats: 50000, units: unitsS, t2: t2w, h: H2, a: USER_ADDR, net: 't', contract: CONTRACT, locker: PARTNER })
   });
-  const shortInv = await pw.evaluate(h => window.CLEANSWAP.mintInvoice({ paymentHash: h, sats: 50000, expiry: 3600 }), H2);
+  /* 288 blocks of final delta: a payment that can stay open for days. */
+  const shortInv = await pw.evaluate(h => window.CLEANSWAP.mintInvoice({ paymentHash: h, sats: 50000, expiry: 3600, cltv: 288 }), H2);
   await pw.fill('#invIn', shortInv);
   await pw.fill('#addrIn', USER_ADDR);
   await pw.waitForTimeout(350);
   w = await view(pw);
-  check('window: an invoice that ends before the escrow window is refused',
-    w.ready === '0' && w.gate === 'window' && /stays payable at least an hour longer/.test(w.say), w.gate + ' · ' + w.say);
-  const longInv = await pw.evaluate(h => window.CLEANSWAP.mintInvoice({ paymentHash: h, sats: 50000, expiry: 4 * 3600 }), H2);
+  check('window: a payment that can stay open past the escrow window is refused',
+    w.ready === '0' && w.gate === 'window' && /could go back before the sats land/.test(w.say), w.gate + ' · ' + w.say);
+  check('window: the refusal is plain English', !JARGON.test(w.say), w.say);
+  const longInv = await pw.evaluate(h => window.CLEANSWAP.mintInvoice({ paymentHash: h, sats: 50000, expiry: 3600 }), H2);
   await pw.fill('#invIn', longInv);
   await pw.waitForTimeout(350);
   w = await view(pw);
-  check('window: an invoice that outlives it passes', w.ready === '1', w.gate + ' · ' + w.say);
-  check('window: the refusal is plain English', !JARGON.test('an invoice that ends before the escrow window is refused'), '');
+  check('window: a payment that is over well before it passes, however soon the invoice expires', w.ready === '1', w.gate + ' · ' + w.say);
   await pw.screenshot({ path: path.join(SHOTS, 'v60-window.png') });
   check('window: no page errors', WIN.errs.length === 0, WIN.errs.join(' | '));
   await WIN.c.close();
@@ -2094,7 +2104,7 @@ const view = (pg) => pg.evaluate(() => {
      is the terms of the next swap, so it may not land on a running one. */
   const EXPW = await freshPage(390, 844);
   const pex = EXPW.p;
-  const t2x = Math.floor(Date.now() / 1000) + 7200;
+  const t2x = Math.floor(Date.now() / 1000) + WINDOW;
   const hx = '0x' + crypto.createHash('sha256').update(Buffer.from('a7'.repeat(32), 'hex')).digest('hex');
   await pex.evaluate((c) => window.CLEANSWAP.applyCode(c),
     swapCodeOf({ dir: 'u2b', sats: 50000, units: unitsS, t2: t2x, h: hx, a: USER_ADDR }));
@@ -2111,12 +2121,11 @@ const view = (pg) => pg.evaluate(() => {
   await pex.fill('#addrIn', USER_ADDR);
   await pex.waitForTimeout(350);
   w = await view(pex);
-  check('expiry: an hour-long invoice cannot serve a two-hour escrow window',
-    w.ready === '0' && w.gate === 'window' && /stays payable at least an hour longer/.test(w.say), w.gate + ' · ' + w.say);
-  check('expiry: the refusal is plain English', !JARGON.test(w.say), w.say);
+  check('expiry: an hour-long invoice is fine beside a longer escrow window: it only has to be payable now',
+    w.ready === '1', w.gate + ' · ' + w.say);
 
   /* the same page now runs a real rehearsal, and a second code tries to land */
-  const t2r = Math.floor(Date.now() / 1000) + 7200;
+  const t2r = Math.floor(Date.now() / 1000) + WINDOW;
   const hr = '0x' + crypto.createHash('sha256').update(Buffer.from('b8'.repeat(32), 'hex')).digest('hex');
   await pex.evaluate((c) => window.CLEANSWAP.applyCode(c),
     swapCodeOf({ dir: 'u2b', sats: 50000, units: unitsS, t2: t2r, h: hr, a: USER_ADDR }));
@@ -2666,7 +2675,7 @@ const view = (pg) => pg.evaluate(() => {
   const SAFE = '0x1f2e3d4c5b6a7988071625344a3b2c1d0e9f8a7b';
   const RELAYER = '0x9e8d7c6b5a4938271605f4e3d2c1b0a9f8e7d6c5';
   const H8 = '0x' + crypto.createHash('sha256').update(Buffer.from('61'.repeat(32), 'hex')).digest('hex');
-  const t2_8 = Math.floor(Date.now() / 1000) + 7200;
+  const t2_8 = Math.floor(Date.now() / 1000) + WINDOW;
   const inv8 = await twp.evaluate(h => window.CLEANSWAP.mintInvoice({ paymentHash: h, sats: 50000, expiry: 6 * 3600 }), H8);
   await twp.fill('#invIn', inv8);
   await twp.fill('#addrIn', USER_ADDR);
@@ -2761,7 +2770,7 @@ const view = (pg) => pg.evaluate(() => {
   await inp.waitForTimeout(1000);
   await inp.click('#chainRow');
   await inp.waitForTimeout(250);
-  const t2_9 = Math.floor(Date.now() / 1000) + 7200;
+  const t2_9 = Math.floor(Date.now() / 1000) + WINDOW;
   const units9 = await inp.evaluate((t) => { window.CLEANSWAP.state.t2 = t; return window.CLEANSWAP.usdtUnits(); }, t2_9);
   const hApprove = '0x' + '1'.padStart(64, '0');
   const hLock = '0x' + '2'.padStart(64, '0');
@@ -2818,7 +2827,7 @@ const view = (pg) => pg.evaluate(() => {
   check('terms: a wallet swap without a code has no window yet',
     (await ntp.evaluate(() => window.CLEANSWAP.state.t2)) === null,
     String(await ntp.evaluate(() => window.CLEANSWAP.state.t2)));
-  const t2_10 = Math.floor(Date.now() / 1000) + 7200;
+  const t2_10 = Math.floor(Date.now() / 1000) + WINDOW;
   const LOCKER10 = '0x4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f70';
   const lockTx10 = '0x' + 'd1'.repeat(32);
   CHAIN.receipts[lockTx10] = { logs: [lockEvent({ H: H10, sender: LOCKER10, units: units10, t2: t2_10 })] };
@@ -2854,7 +2863,7 @@ const view = (pg) => pg.evaluate(() => {
   await ntp.fill('#invIn', inv10);
   await ntp.fill('#addrIn', USER_ADDR);
   await ntp.waitForTimeout(250);
-  const t2_11 = Math.floor(Date.now() / 1000) + 7200;
+  const t2_11 = Math.floor(Date.now() / 1000) + WINDOW;
   const EOA10 = '0x5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7081';
   const lockTx11 = '0x' + 'd2'.repeat(32);
   CHAIN.receipts[lockTx11] = { logs: [] };
@@ -2983,7 +2992,7 @@ const view = (pg) => pg.evaluate(() => {
     const st = window.CLEANSWAP.state;
     const inv = window.CLEANSWAP.readInvoice(document.getElementById('invIn').value);
     const addr = window.CLEANSWAP.readAddress(document.getElementById('addrIn').value).address;
-    st.t2 = Math.floor(Date.now() / 1000) + 7200;
+    st.t2 = Math.floor(Date.now() / 1000) + 72 * 3600;
     st.locker = '0x3d0f6a8c72b41e95d8a3c0671f2b4e8d90c5a761';
     st.expectH = null;
     const units = window.CLEANSWAP.usdtUnits();
@@ -3185,7 +3194,7 @@ const view = (pg) => pg.evaluate(() => {
   const BK = await freshPage(390, 844);
   const bk = BK.p;
   const hBk = '0x' + crypto.createHash('sha256').update(Buffer.from('7b'.repeat(32), 'hex')).digest('hex');
-  const t2Bk = Math.floor(Date.now() / 1000) + 7200;
+  const t2Bk = Math.floor(Date.now() / 1000) + WINDOW;
   const unitsBk = await bk.evaluate(() => window.CLEANSWAP.usdtUnits());
   await bk.evaluate((c) => window.CLEANSWAP.applyCode(c),
     swapCodeOf({ dir: 'u2b', sats: 50000, units: unitsBk, t2: t2Bk, h: hBk }));
@@ -3318,7 +3327,7 @@ const view = (pg) => pg.evaluate(() => {
   await wc.waitForTimeout(1200);
   await wc.click('#chainRow');
   await wc.waitForTimeout(250);
-  const t2W2 = Math.floor(Date.now() / 1000) + 7200;
+  const t2W2 = Math.floor(Date.now() / 1000) + WINDOW;
   const unitsW2 = await wc.evaluate((t) => { window.CLEANSWAP.state.t2 = t; return window.CLEANSWAP.usdtUnits(); }, t2W2);
   const hApp2 = '0x' + '1'.padStart(64, '0');
   const hLock2 = '0x' + '2'.padStart(64, '0');
@@ -3632,7 +3641,7 @@ const view = (pg) => pg.evaluate(() => {
       body: JSON.stringify({ data: { base: 'BTC', currency: 'USD', amount: String(QUOTE_USD) } })
     });
   });
-  const t2dl = Math.floor(Date.now() / 1000) + 7200;
+  const t2dl = Math.floor(Date.now() / 1000) + WINDOW;
   const hobbledLink = swapCodeOf({ dir: 'u2b', sats: 50000, units: 60000000, t2: t2dl });
   await dlp.goto(URL + '?' + hobbledLink, { waitUntil: 'domcontentloaded' });
   await dlp.waitForFunction(() => window.CLEANSWAP && !!window.CLEANSWAP.state.codeTerms, null, { timeout: 20000 });
@@ -3803,7 +3812,7 @@ const view = (pg) => pg.evaluate(() => {
   const CT = await freshPage(390, 844);
   const ct = CT.p;
   const hCt = '0x' + crypto.createHash('sha256').update(Buffer.from('8b'.repeat(32), 'hex')).digest('hex');
-  const t2Ct = Math.floor(Date.now() / 1000) + 7200;
+  const t2Ct = Math.floor(Date.now() / 1000) + WINDOW;
   const ctCode = swapCodeOf({ dir: 'u2b', sats: 50000, units: 60000000, t2: t2Ct, h: hCt, locker: PARTNER });
   await ct.evaluate(c => window.CLEANSWAP.applyCode(c), ctCode);
   const ctIn = await ct.evaluate(() => {
@@ -4100,10 +4109,10 @@ const view = (pg) => pg.evaluate(() => {
   };
   const dig = (hex) => crypto.createHash('sha256').update(Buffer.from(hex, 'hex')).digest('hex');
 
-  /* (a) The bitcoin payment has to outlive the escrow window. The invoice
-     states the final delta its payee wants (the `c` tag); read without it, the
-     window could close long after the sats were able to come back, and one
-     secret would open both legs. */
+  /* (a) The escrow has to outlast the bitcoin payment. The USDT side holds the
+     secret from the start, so an escrow that closes while the payment is still
+     open lets it take the USDT back and then collect the sats. Everything below
+     is measured against that partner, not against the app's own numbers. */
   const DL2 = await freshPage(390, 844);
   const dl2 = DL2.p;
   const hD = '0x' + dig('d5'.repeat(32));
@@ -4114,8 +4123,8 @@ const view = (pg) => pg.evaluate(() => {
   }, plainInv);
   check('deadline: an invoice with no final-delta tag reads as 18 blocks',
     plainDec.c === 18, String(plainDec.c));
-  check('deadline: its payment runs those blocks plus the routing margin',
-    plainDec.span === (18 + 3) * 600, String(plainDec.span));
+  check('deadline: its payment is counted with the route allowance, at the pace of slow blocks',
+    plainDec.span === (18 + 144) * 750, String(plainDec.span));
 
   const shortInvD = await dl2.evaluate(h => window.CLEANSWAP.mintInvoice({ paymentHash: h, sats: 50000, expiry: 6 * 3600, cltv: 6 }), hD);
   const shortDec = await dl2.evaluate(inv => {
@@ -4123,7 +4132,7 @@ const view = (pg) => pg.evaluate(() => {
     return { c: d.minFinalCltv, span: window.CLEANSWAP.lnHtlcSpan(d) };
   }, shortInvD);
   check('deadline: the c tag is read as the payee\'s own final delta', shortDec.c === 6, String(shortDec.c));
-  check('deadline: a six-block invoice runs an hour and a half', shortDec.span === (6 + 3) * 600, String(shortDec.span));
+  check('deadline: a shorter final delta shortens the payment', shortDec.span === (6 + 144) * 750, String(shortDec.span));
 
   const hintedInv = await dl2.evaluate(h => window.CLEANSWAP.mintInvoice({ paymentHash: h, sats: 50000, expiry: 6 * 3600, cltv: 18, hintCltv: 144 }), hD);
   const hintedDec = await dl2.evaluate(inv => {
@@ -4133,39 +4142,91 @@ const view = (pg) => pg.evaluate(() => {
   check('deadline: a route hint is read hop by hop, with its delta',
     hintedDec.hops === 1 && hintedDec.hopCltv === 144 && hintedDec.route === 144,
     hintedDec.hops + ' hop(s) / ' + hintedDec.hopCltv);
-  check('deadline: a hint\'s delta is the payer\'s funds, not the payee\'s deadline',
-    hintedDec.span === (18 + 3) * 600, String(hintedDec.span));
+  check('deadline: a hint\'s delta keeps the payment open longer and is counted',
+    hintedDec.span === (18 + 144 + 144) * 750, String(hintedDec.span));
 
-  /* the same two-hour window against both invoices */
+  /* The partner who cheats. They made the invoice, so they have the secret.
+     They keep the payment waiting until its last moment, take the USDT back the
+     second the escrow closes, and only then collect the sats. What this side
+     needs is that the escrow is still open, with time to claim, when the payment
+     can last be collected. Both are
+     wall-clock times here, whatever the app calls them. */
+  const cheat = (t2, paidAt, blocks, secsPerBlock) => {
+    const collected = paidAt + blocks * secsPerBlock;    /* the last moment the sats can be taken */
+    return { back: t2 < collected, left: t2 - collected };
+  };
+  const nowD = nowSecT();
+  const rows = await dl2.evaluate((a) => {
+    const C = window.CLEANSWAP, out = [];
+    for (const inv of a.invs) {
+      const d = C.decodeBolt11(inv);
+      for (let h = 1; h <= 7 * 24 - 1; h += 1) {
+        out.push({ c: d.minFinalCltv, hint: d.routeCltv, h: h, ok: !C.windowProblem(d, a.now + h * 3600, a.now) });
+      }
+    }
+    return out;
+  }, { invs: [plainInv, shortInvD, hintedInv], now: nowD });
+  /* the invoice's own deltas and a day of public route, at 12.5 minutes a block */
+  const bad = rows.filter(r => r.ok && cheat(nowD + r.h * 3600, nowD, r.c + r.hint + 144, 750).left < 3600);
+  check('deadline: no accepted window lets the USDT go back while the sats can still be collected',
+    bad.length === 0, JSON.stringify(bad.slice(0, 3)));
+  check('deadline: and windows that are long enough are accepted',
+    [18, 6].every(c => rows.some(r => r.c === c && r.hint === 0 && r.h === 48 && r.ok)) &&
+    rows.some(r => r.hint === 144 && r.ok), rows.filter(r => r.ok).length + ' of ' + rows.length);
+  check('deadline: the window a new swap asks for passes for each of them',
+    await dl2.evaluate((a) => a.invs.every(inv => {
+      const C = window.CLEANSWAP, d = C.decodeBolt11(inv);
+      return !C.windowProblem(d, a.now + C.windowSpan(d), a.now);
+    }), { invs: [plainInv, shortInvD, hintedInv], now: nowD }), '');
+
+  /* the same two windows on the screen */
   const t2D = nowSecT() + 7200;
   await dl2.evaluate((c) => window.CLEANSWAP.applyCode(c),
     swapCodeOf({ dir: 'u2b', sats: 50000, units: 60000000, t2: t2D }));
   await dl2.fill('#addrIn', PARTNER);
-  await dl2.fill('#invIn', shortInvD);
+  await dl2.fill('#invIn', plainInv);
   await dl2.waitForTimeout(400);
   let dW = await view(dl2);
-  check('deadline: an invoice whose payment ends before the window is refused',
-    dW.ready === '0' && dW.gate === 'window' && /sats could come back while the USDT is still claimable/.test(dW.say),
+  check('deadline: a two-hour window is refused for an ordinary invoice',
+    dW.ready === '0' && dW.gate === 'window' && /could go back before the sats land/.test(dW.say),
     dW.gate + ' / ' + dW.say);
   check('deadline: that refusal is plain English', !JARGON.test(dW.say), dW.say);
+  await dl2.evaluate((c) => window.CLEANSWAP.applyCode(c),
+    swapCodeOf({ dir: 'u2b', sats: 50000, units: 60000000, t2: nowSecT() + 48 * 3600 }));
+  await dl2.fill('#addrIn', PARTNER);
   await dl2.fill('#invIn', plainInv);
   await dl2.waitForTimeout(400);
   dW = await view(dl2);
-  check('deadline: an ordinary invoice passes the same two-hour window',
+  check('deadline: a two-day window passes the same invoice',
     dW.ready === '1', dW.gate + ' / ' + dW.say);
 
-  /* The tap that says paid reads the invoice's own deadline again: whatever
-     moved the window after approval, nothing is marked paid on a payment that
-     would outlive it by too little. */
+  /* Approve and pay can be hours apart, so the screen and the tap read the
+     deadline again. */
   const paidTap = await dl2.evaluate((t) => {
     const C = window.CLEANSWAP;
     C.state.phase = 'paying';
+    C.state.H = '0x' + 'd5'.repeat(32);
     C.state.t2 = t;
     C.paid();
     return new Promise(r => setTimeout(() => r({ phase: C.state.phase, note: C.state.note }), 700));
   }, nowSecT() + 6 * 3600);
-  check('deadline: the I paid tap refuses a window the payment cannot outlive',
-    paidTap.phase === 'paying' && /sats could come back/.test(paidTap.note), paidTap.phase + ' / ' + paidTap.note);
+  check('deadline: the I paid tap refuses a window the payment can outlast',
+    paidTap.phase === 'paying' && /could go back before the sats land/.test(paidTap.note), paidTap.phase + ' / ' + paidTap.note);
+  const payHidden = await dl2.evaluate((inv) => {
+    const C = window.CLEANSWAP, S = C.state;
+    S.note = ''; S.inv = inv; S.invDec = C.decodeBolt11(inv);
+    C.render();
+    return { row: document.getElementById('payRowInv').hidden, line: document.getElementById('payLine').textContent };
+  }, plainInv);
+  check('deadline: and the invoice is off the screen by then',
+    payHidden.row === true && /could go back before the sats land/.test(payHidden.line), JSON.stringify(payHidden));
+  const paidAgain = await dl2.evaluate(() => {
+    const C = window.CLEANSWAP;
+    C.paid();
+    return new Promise(r => setTimeout(() => r(C.state.phase), 700));
+  });
+  check('deadline: sats that already left are not stranded: the second tap goes on to the claim screen',
+    paidAgain === 'paid', paidAgain);
   check('deadline: no page errors through the deadline checks', DL2.errs.length === 0, DL2.errs.join(' | '));
   await DL2.c.close();
 
@@ -4174,7 +4235,7 @@ const view = (pg) => pg.evaluate(() => {
   const ak = ASK.p;
   const hA = '0x' + dig('d6'.repeat(32));
   const codeAddrA = '0x' + 'a1'.repeat(20);
-  const codeA = swapCodeOf({ dir: 'btc2u', sats: 250000, units: 120000000, t2: nowSecT() + 7200, h: hA, a: codeAddrA });
+  const codeA = swapCodeOf({ dir: 'btc2u', sats: 250000, units: 120000000, t2: nowSecT() + WINDOW, h: hA, a: codeAddrA });
   await ak.click('#swapDir');                        /* sending USDT: the code has an address for it */
   await ak.fill('#addrIn', PARTNER);
   await ak.waitForTimeout(250);
@@ -4228,7 +4289,7 @@ const view = (pg) => pg.evaluate(() => {
   const emptyTake = await EMPTY.p.evaluate((c) => ({
     applied: window.CLEANSWAP.acceptCode(c),
     ask: !document.getElementById('codeAsk').hidden
-  }), swapCodeOf({ dir: 'u2b', sats: 10000, units: 1000000, t2: nowSecT() + 7200 }));
+  }), swapCodeOf({ dir: 'u2b', sats: 10000, units: 1000000, t2: nowSecT() + WINDOW }));
   check('ask: a screen with nothing on it takes the code straight away',
     emptyTake.applied === true && emptyTake.ask === false, String(emptyTake.applied) + ' / ' + emptyTake.ask);
   check('ask: no page errors on the empty screen', EMPTY.errs.length === 0, EMPTY.errs.join(' | '));
@@ -4425,6 +4486,7 @@ const view = (pg) => pg.evaluate(() => {
   CHAIN.blockTs = tV.t2 + 30;
   await v.evaluate(async () => {
     const C = window.CLEANSWAP;
+    C.state.sim = C.T2_SPAN;                /* two days later on this phone as well */
     C.state.blockTsAt = 0; C.state.blockTsFail = 0;
     await C.syncChainTime(true);            /* the chain's clock, read on the tap */
   });
@@ -4574,7 +4636,7 @@ const view = (pg) => pg.evaluate(() => {
   check('exposure: no action or helper to drive a swap with', surf.reachable.length === 0, surf.reachable.join(','));
   check('exposure: the test handle is not in the shipped file at all', surf.guarded === false, String(surf.guarded));
   /* and the one entry works: a code handed over from another app lands */
-  const exCode = swapCodeOf({ dir: 'btc2u', sats: 50000, units: 45000000, t2: Math.floor(Date.now() / 1000) + 7200 });
+  const exCode = swapCodeOf({ dir: 'btc2u', sats: 50000, units: 45000000, t2: Math.floor(Date.now() / 1000) + WINDOW });
   await ex.evaluate(c => window.CLEANSWAP.acceptCode(c), exCode);
   await ex.waitForTimeout(400);
   const exScreen = await ex.evaluate(() => ({
@@ -4873,7 +4935,7 @@ const view = (pg) => pg.evaluate(() => {
   const ownSw = await swa.evaluate(h => window.CLEANSWAP.mintInvoice({ paymentHash: h, sats: 50000, expiry: 6 * 3600 }), hSw);
   await swa.fill('#invIn', ownSw);
   await swa.fill('#addrIn', PARTNER);
-  const t2Sw = Math.floor(Date.now() / 1000) + 7200;
+  const t2Sw = Math.floor(Date.now() / 1000) + WINDOW;
   await swa.evaluate(c => window.CLEANSWAP.applyCode(c),
     swapCodeOf({ dir: 'u2b', sats: 50000, units: 60000000, t2: t2Sw, h: hSw, locker: PARTNER }));
   await swa.waitForTimeout(250);

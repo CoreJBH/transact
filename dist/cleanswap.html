@@ -6,7 +6,7 @@
      another origin: no script, no style, no frame. The only requests it makes
      are the RPC calls to the endpoints it is configured with (https, or a
      node on this machine) and the optional BTC/USD quote. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-YIz2EASs4tZ0i4tOwvqYV9Q//t8+9w94Q1nlSZLrDT0=' 'sha256-cBmHjyw4vcXHLemQTK1ABOLhsUfiAjxbwwrsH8KNc1Y=' 'sha256-FfqlDkiKWa6dJjceSUX+7HGG3vz/rI2ZHLaCdOZ4LR4=' 'sha256-+e3ASIYHrqClk9ruudx7Ng9jHRfENc8w/kSt3lTCNmk=' 'sha256-NQFcdozL0qs7KXPc1Dtn435V0EAZGrRu37VUk2MjYwU='; style-src 'sha256-Ocy8Rjmyjio2Zg4NZ4t8E9GuHQhle0alg8kZsLLKsn8='; img-src data:; connect-src https: http://127.0.0.1:* http://localhost:*; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-YIz2EASs4tZ0i4tOwvqYV9Q//t8+9w94Q1nlSZLrDT0=' 'sha256-cBmHjyw4vcXHLemQTK1ABOLhsUfiAjxbwwrsH8KNc1Y=' 'sha256-FfqlDkiKWa6dJjceSUX+7HGG3vz/rI2ZHLaCdOZ4LR4=' 'sha256-+e3ASIYHrqClk9ruudx7Ng9jHRfENc8w/kSt3lTCNmk=' 'sha256-g0Kxb+bBJYeCXAeUtjfDdqnIK/rh0ESsP5IzZr/aUo8='; style-src 'sha256-Ocy8Rjmyjio2Zg4NZ4t8E9GuHQhle0alg8kZsLLKsn8='; img-src data:; connect-src https: http://127.0.0.1:* http://localhost:*; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#08100E">
@@ -1446,31 +1446,34 @@ contract CleanSwapHTLC {
   var NET = 'bc';                   /* invoice network prefix a sample is made on */
   /* A practice address, so the rehearsal has somewhere to send USDT. */
   var DEMO_ADDR = '0x3d0f6a8c72b41e95d8a3c0671f2b4e8d90c5a761';
-  var T2_SPAN = 7200;               /* USDT escrow window a new code asks for, seconds */
+  var T2_SPAN = 48 * 3600;          /* USDT escrow window a new code asks for, seconds */
+  var T2_SLACK = 6 * 3600;          /* time a new window leaves between locking and paying */
   var T2_MIN = 1800;                /* the shortest window a code may leave, seconds */
   var T2_MAX = 7 * 24 * 3600;       /* mirrors MAX_TIMELOCK_DELTA in the contract */
-  var T1_MARGIN = 3600;             /* the invoice has to outlive the window by this much */
   var PAY_MARGIN = 600;             /* stop paying once this little of the window is left */
   var T1_BLOCKS = 40;               /* ~6h40m of bitcoin blocks */
   var BLOCK_SECS = 600;
-  /* The two legs have to expire in the right order. The bitcoin side's payment
-     lives in a Lightning HTLC at the payee, and the payee's node states how
-     many blocks it keeps it: the invoice's `c` tag (BOLT 11's 18 blocks when the
-     tag is absent). The USDT escrow closes at T2, the claim publishes the
-     secret, and the payee settles with it after that - so the sats must not be
-     able to come back before the escrow is over, or one secret would collect
-     both legs: the payment returns at its expiry while the USDT is still
-     claimable. A window that does not clear the payment's own deadline by
-     LN_SAFETY_SECS is refused before anything is approved.
+  /* The two legs have to expire in the right order: the bitcoin payment first,
+     the USDT escrow well after it.
 
-     The deltas a route hint states are not added here: they say how long the
-     payer's own funds are held by the hops before the payee, while the deadline
-     that matters is the payee's incoming HTLC, which the final delta sets. A few
-     blocks on top of that cover the last hop's own hold, which is the routing
-     margin this check keeps. */
+     The USDT side picks the secret, so it can collect the bitcoin at any moment
+     until the Lightning payment expires, and the bitcoin side learns the secret
+     only then. If the escrow closed first, the USDT side could wait for T2, take
+     its USDT back, and still collect the sats with the secret it has had all
+     along. The bitcoin side would have paid for nothing. So a payment is refused
+     unless it is over, at the latest, LN_SAFETY_SECS before the escrow closes:
+     that is the time the bitcoin side has to claim after a last-minute
+     settlement.
+
+     How long the payment can stay open is counted in blocks: the final delta the
+     invoice states (its `c` tag, 18 when absent), the deltas of its route hints,
+     and an allowance for the public hops the payer's wallet picks, which this
+     page cannot see. Blocks can come slowly, so each one is counted as twelve and
+     a half minutes rather than ten. */
   var LN_CLTV_DEFAULT = 18;         /* min_final_cltv_expiry when the invoice carries no c tag */
-  var LN_ROUTE_MARGIN_CLTV = 3;     /* blocks kept for the last hop's own hold */
-  var LN_SAFETY_SECS = 3600;        /* the claim side keeps this long after the escrow closes */
+  var LN_ROUTE_MARGIN_CLTV = 144;   /* blocks allowed for the hops the wallet picks */
+  var LN_SLOW_BLOCK_SECS = 750;     /* a block, on a slow stretch */
+  var LN_SAFETY_SECS = 3 * 3600;    /* the escrow stays open this long after the payment is over */
 
   var S = {
     mode: 'practice',               /* practice | wallet */
@@ -1495,6 +1498,7 @@ contract CleanSwapHTLC {
     rpcState: 'idle',               /* idle | ok | unclear | nocon | nohtlc | bad */
     chain: null,                    /* the last reading: {state, why, rec} */
     chainAt: 0, simRec: null,       /* the practice stand-in for that record */
+    lateTap: null,                  /* the swap whose late-payment warning was already shown */
     txPending: null,                /* a call built and waiting for a wallet */
     lockTx: '',                     /* the transaction that put the USDT in escrow */
     claimTx: '',                    /* the transaction that took it out */
@@ -1523,7 +1527,6 @@ contract CleanSwapHTLC {
     codeAddr: '',                   /* a USDT address a code named, offered not taken */
     codeAddrFilled: '',             /* an address a code wrote into the field itself */
     codeTerms: null,                /* the amounts a code put on screen: {units, sats} */
-    codeAsk: null,                  /* a code from another app, waiting for a tap: {text, say} */
     codeAsk: null,                  /* a code from another app, waiting for a tap: {text, say} */
     codeRateWarn: false,            /* whether the sentence on screen is the rate warning */
     tokenState: '',                 /* '' (not read) | ok | unread | wrong: what the chain said
@@ -4210,7 +4213,8 @@ contract CleanSwapHTLC {
       throw new Error('The rate has not loaded yet, so a code now would say zero USDT. Try again in a moment.');
     }
     if (!(Number(S.sats) > 0)) throw new Error('A code needs an amount to swap.');
-    if (!S.t2) { S.t2 = nowSec() + T2_SPAN; S.t1 = curHeight() + T1_BLOCKS; }
+    var inv = readInvoice(pasted());
+    if (!S.t2) { S.t2 = nowSec() + windowSpan(inv.ok ? inv.dec : null); S.t1 = curHeight() + T1_BLOCKS; }
     /* Amounts and times travel as decimal text: JSON numbers are doubles, and a
        token amount above 2^53 would be rounded by the encoder before the other
        phone ever reads it. */
@@ -4219,7 +4223,6 @@ contract CleanSwapHTLC {
        budget is spent on; the bitcoin block height it used to carry is the one
        field nobody reads on the other side. */
     if (!(S.mode === 'wallet' && isAddr(S.contract))) body.t1 = String(S.t1);
-    var inv = readInvoice(pasted());
     if (inv.ok) body.h = b64field(normHex(inv.H));
     var ad = readAddress(addrIn());
     if (ad.ok) body.a = ad.chain === 'evm' ? b64field(ad.address) : ad.address;
@@ -4414,60 +4417,69 @@ contract CleanSwapHTLC {
     return null;
   }
 
-  /* How long the bitcoin side's own payment runs, in seconds, from the moment
-     it starts: the payee's final delta, which is the minimum its node keeps the
-     incoming payment, plus the few blocks of routing margin above. */
+  /* The longest the bitcoin payment can stay open, in seconds, from the moment
+     it starts: the final delta, the route hints' deltas and the allowance for
+     the rest of the route, at the pace of slow blocks. */
   function lnHtlcSpan(dec) {
     if (!dec || dec.kind !== 'bolt11') return null;
-    var blocks = (dec.minFinalCltv == null ? LN_CLTV_DEFAULT : Number(dec.minFinalCltv)) + LN_ROUTE_MARGIN_CLTV;
+    var blocks = (dec.minFinalCltv == null ? LN_CLTV_DEFAULT : Number(dec.minFinalCltv)) +
+      Number(dec.routeCltv || 0) + LN_ROUTE_MARGIN_CLTV;
     if (!isFinite(blocks) || blocks < 0) return null;
-    return blocks * BLOCK_SECS;
+    return blocks * LN_SLOW_BLOCK_SECS;
   }
-  /* The earliest the sats could come back: a payment that starts now, over the
-     longest route the invoice allows. Every later payment gives a later one, so
-     this is the reading a window has to clear. */
+  /* The latest the payment can end: one that starts now, over the longest route
+     allowed for. */
   function lnDeadline(dec, now) {
     var span = lnHtlcSpan(dec);
     if (span == null) return null;
     return (now == null ? effNow() : Number(now)) + span;
   }
-  /* The two legs, in the order they have to expire: the escrow window closes
-     first, the payment after it with room for the side that settles with the
-     revealed secret. Empty when the window is not known or the invoice says
-     nothing about its own deadline. */
+  /* The window a new swap asks for: the usual one, or longer when the invoice
+     lets its payment stay open for longer. */
+  function windowSpan(dec) {
+    var span = lnHtlcSpan(dec);
+    var need = span == null ? 0 : span + LN_SAFETY_SECS + T2_SLACK;
+    return Math.min(Math.max(T2_SPAN, need), T2_MAX - 3600);
+  }
+  /* The most blocks a payment started now may stay open, for a wallet that
+     shows the number. */
+  function lnBlocksLeft(t2, now) {
+    if (!t2) return 0;
+    var room = Number(t2) - (now == null ? effNow() : Number(now)) - LN_SAFETY_SECS;
+    return Math.max(0, Math.floor(room / LN_SLOW_BLOCK_SECS));
+  }
+  /* The two legs, in the order they have to expire: the payment first, the
+     escrow after it with time left to claim. Empty when the window is not known
+     or the invoice says nothing about its payment. */
   function lnProblem(dec, t2, now) {
     if (!t2) return '';
-    var n = now == null ? effNow() : Number(now);
     var span = lnHtlcSpan(dec);
     if (span == null) return '';
-    var room = Number(t2) - n;
-    if (span < room + LN_SAFETY_SECS) {
-      return 'That invoice keeps the payment open for ' + spanTxt(span) +
-        ', and the window closes ' + spanTxt(room) + ' from now: the sats could come back while the USDT is still claimable. Ask for an invoice that stays open an hour past the window.';
+    var need = span + LN_SAFETY_SECS;
+    if (need > T2_MAX) {
+      return 'That invoice lets the payment stay open for ' + spanTxt(span) +
+        ', longer than any window here can cover. Ask for an invoice with a shorter limit.';
+    }
+    var room = Number(t2) - (now == null ? effNow() : Number(now));
+    if (room < need) {
+      return (room > 0 ? 'The USDT window closes in ' + spanTxt(room) : 'The USDT window has closed') + ', and the payment can stay open for ' +
+        spanTxt(span) + ': the USDT could go back before the sats land. Ask for a new code with a window of at least ' +
+        spanTxt(need) + '.';
     }
     return '';
   }
 
-  /* The escrow window has a floor, a ceiling, and has to close before the
-     invoice does. A partner who names a window five minutes out is betting that
-     the sats land after it; a window years out leaves the funding side's money
-     stuck. Both are refused before anything can be approved. */
+  /* The escrow window has a floor, a ceiling, and has to stay open longer than
+     the payment can. A partner who names a short window is betting that the sats
+     land after it; a window years out leaves the funding side's money stuck.
+     Both are refused before anything can be approved. */
   function windowProblem(dec, t2, now) {
     if (!t2) return '';
     var left = Number(t2) - (now == null ? effNow() : Number(now));
     if (!(left > 0)) return 'Those terms have run out. Ask for a new code.';
     if (left < T2_MIN) return 'Those terms close too soon to pay and claim. Ask for a new code.';
     if (left > T2_MAX) return 'Those terms would lock the money for too long. Ask for a new code.';
-    var exp = invoiceExpiry(dec);
-    if (exp != null && exp < Number(t2) + T1_MARGIN) {
-      return 'That invoice ends before the escrow window closes. Ask for one that stays payable at least an hour longer.';
-    }
-    /* The payment has to outlive the escrow, not the other way round: the
-       window closing first is what leaves the bitcoin side time to settle
-       with the secret the claim has just published. */
-    var ln = lnProblem(dec, t2, now);
-    if (ln) return ln;
-    return '';
+    return lnProblem(dec, t2, now);
   }
 
   /* The USDT half: where the USDT lands. Two forms of USDT are what people
@@ -4671,9 +4683,9 @@ contract CleanSwapHTLC {
           msg: 'The live BTC price has not arrived, so this swap would lock USDT at a guessed amount. Tap Approve again once the rate line is live.',
           fields: { invoice: inv, address: ad } });
       }
-      /* The escrow window has to leave room to pay and claim, and the invoice
-         has to outlive it. A code that names five minutes, or years, stops
-         here - before any button can approve it. */
+      /* The escrow window has to outlast the payment and leave time to claim. A
+         code that names five minutes, or years, stops here - before any button
+         can approve it. */
       var wp = windowProblem(inv.dec, S.t2);
       if (wp) {
         return Promise.resolve({ ok: false, code: 'window', field: 'invoice', msg: wp,
@@ -4900,6 +4912,9 @@ contract CleanSwapHTLC {
     var practice = S.mode === 'practice';
     var c = S.chain;
     var line;
+    /* Approve and pay can be hours apart. A window that no longer outlasts a
+       payment made now takes the invoice off the screen with it. */
+    var late = sendBtc && S.phase === 'paying' ? lnProblem(S.invDec, S.t2) : '';
     if (S.phase === 'locking') {
       line = practice
         ? 'Lock ' + usdtTxt() + ' USDT in the escrow. The stand-in signs for the wallet here.'
@@ -4912,7 +4927,7 @@ contract CleanSwapHTLC {
         : 'Your USDT is locked. The bitcoin arrives when your partner pays; the swap closes when the escrow pays out.';
     } else {
       line = sendBtc
-        ? 'Send ' + fmt(S.sats) + ' sats to this invoice from your wallet, then tap I paid.'
+        ? (late || 'Send ' + fmt(S.sats) + ' sats to this invoice from your wallet, then tap I paid.')
         : 'Send ' + usdtTxt() + ' USDT to this address from your wallet, then tap I paid.';
     }
     $('payLine').textContent = S.note || line;
@@ -4921,9 +4936,9 @@ contract CleanSwapHTLC {
       : curChain().label + (S.block ? ' \u00b7 block ' + fmt(S.block) : '')) + ' \u00b7 ' + chainSay(c).replace(/^The /, '');
     $('payAddr').hidden = sendBtc || S.phase !== 'paying';
     $('payAddr').textContent = sendBtc ? '' : (S.addr || '\u2014');
-    $('payRowInv').hidden = !sendBtc || S.phase === 'locking' || S.phase === 'paid';
+    $('payRowInv').hidden = !sendBtc || S.phase === 'locking' || S.phase === 'paid' || !!late;
     $('payRowAddr').hidden = sendBtc || S.phase !== 'paying';
-    $('payWalletLink').setAttribute('href', sendBtc && S.inv ? 'lightning:' + S.inv : '#');
+    $('payWalletLink').setAttribute('href', sendBtc && S.inv && !late ? 'lightning:' + S.inv : '#');
 
     // the wallet's share of the work: only the call this side still owes.
     // A rehearsal has no wallet to send it, but the same call is on screen.
@@ -4982,7 +4997,9 @@ contract CleanSwapHTLC {
     if (warn) {
       warn.hidden = !sendBtc;
       warn.textContent = sendBtc
-        ? 'Pay from a wallet that shows the payment secret: it is how you claim the USDT if your partner stops answering.'
+        ? 'Pay from a wallet that shows the payment secret: it is how you claim the USDT if your partner stops answering.' +
+          (S.phase === 'paying' && !late && lnBlocksLeft(S.t2)
+            ? ' If it says how many blocks the payment can stay open, keep that under ' + lnBlocksLeft(S.t2) + '.' : '')
         : '';
     }
   }
@@ -5169,7 +5186,7 @@ contract CleanSwapHTLC {
         toast(r.msg);
         return;
       }
-      if (!S.t2) { S.t2 = nowSec() + T2_SPAN; S.t1 = curHeight() + T1_BLOCKS; }
+      if (!S.t2) { S.t2 = nowSec() + windowSpan(r.dec); S.t1 = curHeight() + T1_BLOCKS; }
       /* Last look at the clock: nothing is approved on a window that has
          already closed or is about to. The tap had already built part of the
          swap - the window it set is dropped with the rest. */
@@ -5273,6 +5290,18 @@ contract CleanSwapHTLC {
      decides whether the swap is over. */
   function paid() {
     if (S.phase !== 'paying') return;
+    /* A refusal stops a payment that has not left yet. When it has, the money is
+       on its way and the one thing that helps is claiming fast, so the same tap
+       again goes on to the screen that can. */
+    var refuseOnce = function (m) {
+      if (S.lateTap && S.lateTap === S.H) return false;
+      S.lateTap = S.H;
+      S.note = m + ' If the sats have already left, tap I paid again and claim right away.';
+      log('BLOCK', m, 'c-err');
+      render();
+      toast(m);
+      return true;
+    };
     /* Paying into the last minutes of the window is how a payer loses: the
        escrow can be refunded before the claim lands. The clock that counts is
        the chain's, read fresh on the tap, because a phone's clock is something
@@ -5280,33 +5309,21 @@ contract CleanSwapHTLC {
     syncChainTime(true).then(function (now) {
       if (S.phase !== 'paying') return;
       if (S.t2 && S.t2 - now <= PAY_MARGIN) {
-        var m = 'The escrow window is closing. Do not pay; ask for a new code.';
-        S.note = m;
-        log('BLOCK', m, 'c-err');
-        render();
-        toast(m);
-        return;
+        if (refuseOnce('The escrow window is closing. Do not pay; ask for a new code.')) return;
       }
-      /* And the payment has to outlive the window from this moment on: a
-         payment made now runs for the invoice's own delta, and if that lands
-         before the escrow can be claimed the same secret would open both legs.
-         Read again here, on the tap, against the same fresh clock - from the
-         invoice this side approved, or the one on the screen when it approved
-         nothing yet. The invoice is decoded here rather than through the gate's
-         reader: the gate already refused the ones it could, and the question
+      /* And the window has to outlast a payment made at this moment: one that
+         starts now can stay open for the invoice's own limit and the route's,
+         and the USDT must not be able to go back before it is over. Read again
+         here, on the tap, against the same fresh clock - from the invoice
+         this side approved, or the one on the screen when it approved nothing
+         yet. The invoice is decoded here rather than through the gate's reader: the gate already refused the ones it could, and the question
          now is one the gate never asks. */
       var decNow = S.invDec;
       if (!decNow && pasted()) {
         try { decNow = parseLightning(pasted()); } catch (e) { decNow = null; }
       }
       var ln = lnProblem(decNow, S.t2, now);
-      if (ln) {
-        S.note = ln;
-        log('BLOCK', ln, 'c-err');
-        render();
-        toast(ln);
-        return;
-      }
+      if (ln && refuseOnce(ln)) return;
       log('PAID', S.direction === 'btc2u'
         ? 'the sats have been sent \u00b7 waiting for the escrow to pay out on ' + curChain().label
         : 'the USDT has been sent');
@@ -5620,12 +5637,10 @@ contract CleanSwapHTLC {
     return true;
   }
 
-  /* A sample invoice lasts as long as the escrow window plus the margin the
-     gate asks for, so a rehearsal exercises the same rule a real invoice has
-     to pass. */
+  /* A sample invoice stays payable for as long as the window it stands beside,
+     so a rehearsal left on the screen does not run out under it. */
   function sampleExpiry() {
-    var left = S.t2 ? Math.max(S.t2 - effNow(), T2_MIN) : T2_SPAN;
-    return left + T1_MARGIN + 900;
+    return S.t2 ? Math.max(S.t2 - effNow(), T2_MIN) : T2_SPAN;
   }
 
   function sampleInvoice() {

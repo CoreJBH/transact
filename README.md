@@ -10,7 +10,7 @@
   <img alt="dependencies 0" src="https://img.shields.io/badge/dependencies-0-0f9d6e">
   <img alt="single file build" src="https://img.shields.io/badge/build-single%20file%20HTML-0f9d6e">
   <img alt="solc 0.8.26" src="https://img.shields.io/badge/contract-solc%200.8.26-0f9d6e">
-  <img alt="tests passing" src="https://img.shields.io/badge/tests-618%20passing-0f9d6e">
+  <img alt="tests passing" src="https://img.shields.io/badge/tests-638%20passing-0f9d6e">
   <img alt="arbitrum" src="https://img.shields.io/badge/chain-Arbitrum%20Sepolia%20%2F%20One-0f9d6e">
   <img alt="android 0.7.3" src="https://img.shields.io/badge/android-0.7.3-0f9d6e">
   <img alt="english only" src="https://img.shields.io/badge/UI-English%20only-0f9d6e">
@@ -38,10 +38,20 @@ One secret `R` and its hash `H = SHA-256(R)` bind both legs to the same terms.
 * **The same `R` opens the escrow.** `claim(swapId, R)` checks `sha256(R) == H` and pays the receiver
   from the escrow. The secret is the only key to the tokens, and the only way to learn it is to have
   paid the bitcoin leg.
-* **Either leg alone is safe.** If the USDT is never claimed, `refund` returns it to the funder after
-  the timelock; if the bitcoin payment never settles, its own CLTV expiry returns it to the payer.
-  The invoice is refused unless its expiry outlives the escrow window, so one leg cannot close after
-  the other has already given up.
+* **The bitcoin leg ends first.** If the USDT is never claimed, `refund` returns it to the funder
+  after the timelock; if the bitcoin payment never settles, its own CLTV expiry returns it to the
+  payer. The USDT side knows `R` from the start, so it can collect the sats at any moment until the
+  Lightning payment expires. The escrow therefore has to stay open for longer than that: a payment is
+  refused unless it is over at least three hours before the escrow closes. The other way round, the
+  USDT side could wait for the refund and then collect the sats as well.
+* **How long that is.** The app counts the invoice's final delta, its route hints and 144 blocks for
+  the hops the payer's wallet picks, at twelve and a half minutes a block. A new swap asks for a
+  48-hour window, or longer when the invoice needs it (7 days at most). An ordinary payment settles in
+  seconds; the window only matters when a side stops answering, and then the USDT stays locked until
+  it ends.
+* **What the app cannot see.** The wallet picks the route, and some wallets accept routes longer than
+  144 blocks. The waiting screen states the most blocks the payment may stay open; a wallet that
+  shows the number lets the payer check it.
 
 Settlement rests on SHA-256 and the two chains' own timelocks — no custodian, escrow agent, oracle,
 cross-chain bridge or wrapped asset sits in the path. The app holds no key: it builds the calls,
@@ -239,10 +249,10 @@ receipt says `Practice · simulated`. A rehearsal is never written to Recent.
   clear), `Refunded`. `contracts/TestUSDT.sol` is a throwaway 6-decimal ERC-20 with `faucet()` for
   Sepolia, beside `FeeUSDT` (1% on every transfer) and `QuietUSDT` (returns no bool) for the tests.
 * **Timelock bounds are the safety margin**: the contract refuses a timelock closer than
-  `MIN_TIMELOCK_DELTA` (5 minutes) so a refund cannot race a claim, and one further than
-  `MAX_TIMELOCK_DELTA` (7 days) so the funding side's money cannot be parked for a season. The app
-  applies the same floor and ceiling before it lets anyone approve, and refuses an invoice that does
-  not stay payable at least an hour past the window.
+  `MIN_TIMELOCK_DELTA` (30 minutes) and one further than `MAX_TIMELOCK_DELTA` (7 days), so the
+  funding side's money cannot be parked for a season. The app applies the same floor and ceiling, and
+  on top of them refuses a window that a payment of the invoice could outlast (see *How the swap
+  settles*), which for an ordinary invoice means about 37 hours.
 
 ### Lightning side: a payment hash or nothing
 
@@ -251,8 +261,7 @@ One reader parses everything - `lno1…` (BOLT12 offer), `lni1…` (BOLT12 invoi
 states its own payment hash.
 
 * **BOLT11 encode** (`lnbc…`) — hold invoices: bech32 checksum, 35-bit timestamp, `p`/`d`/`x`
-  tagged fields, a 65-byte signature slot, `payment_hash = H`, and an expiry that has to outlive the
-  escrow window.
+  tagged fields, a 65-byte signature slot, `payment_hash = H`, and an expiry.
 * **BOLT12 invoices** (`lni1…`) are decoded - `invoice_payment_hash` (TLV 168), amount (170),
   creation time (164), expiry (166) - and then **refused**: their Schnorr signature is not one this
   page verifies, so the refusal asks for an ordinary Lightning invoice, which is. The app's own
@@ -320,7 +329,7 @@ test/
                              one https document, mixed content off, release signing fail-closed
   verify-english.py          Hangul must be 0 in every text file, path and commit
   run-all.sh                 everything above with the right env
-android/                     WebView wrapper (com.corejbh.cleanswap, v0.7.3, versionCode 26)
+android/                     WebView wrapper (com.corejbh.cleanswap, v0.7.4, versionCode 27)
 ```
 
 ## Build
@@ -382,7 +391,7 @@ the swap is finished or left behind.
 ## Android wrapper
 
 `android/` is a dependency-free `WebView` shell (package `com.corejbh.cleanswap`, `versionName
-0.7.3`, `versionCode 26`). The launch screen is drawn in the shell as well: `SplashView` paints the
+0.7.4`, `versionCode 27`). The launch screen is drawn in the shell as well: `SplashView` paints the
 arrows on their tile under a mint glow, the `TRANSACT` wordmark and the app's one line, fades in and
 out over about a second, and is then removed from the frame - the WebView loads underneath it the
 whole time, so no swap waits for it. On Android 12 and later the theme hands the system splash the

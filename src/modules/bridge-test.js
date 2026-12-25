@@ -40,11 +40,11 @@
   window.CLEANSWAP = {
     state: guardedState(), acceptCode: acceptCode, applyCode: applyCode,
     SEL: SEL, EVM: EVM, CHAINS: CHAINS, QR_MAX: QR_MAX, NET: NET, T2_SPAN: T2_SPAN,
-    T2_MIN: T2_MIN, T2_MAX: T2_MAX, T1_MARGIN: T1_MARGIN, PAY_MARGIN: PAY_MARGIN,
+    T2_MIN: T2_MIN, T2_MAX: T2_MAX, PAY_MARGIN: PAY_MARGIN,
     b64field: b64field, unB64field: unB64field,
     BYTECODE: BYTECODE, lockerNow: lockerNow, ensureMe: ensureMe, isOfficialEscrow: isOfficialEscrow,
     invoiceExpiry: invoiceExpiry, windowProblem: windowProblem, rpcQuorum: rpcQuorum, endpoints: endpoints,
-    lnHtlcSpan: lnHtlcSpan, lnDeadline: lnDeadline, lnProblem: lnProblem, chainTimeOnce: chainTimeOnce,
+    lnHtlcSpan: lnHtlcSpan, lnDeadline: lnDeadline, lnProblem: lnProblem, windowSpan: windowSpan, lnBlocksLeft: lnBlocksLeft, chainTimeOnce: chainTimeOnce,
     CLOCK_TOL: CLOCK_TOL, CLOCK_SKEW_MAX: CLOCK_SKEW_MAX, LN_SAFETY_SECS: LN_SAFETY_SECS,
     claimWalletLink: claimWalletLink, refundWalletLink: refundWalletLink, callLink: callLink,
     sha256Hex: sha256Hex, sha256Bytes: sha256Bytes, computeSwapId: computeSwapId, bech32Decode: bech32Decode,

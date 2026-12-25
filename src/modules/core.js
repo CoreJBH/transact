@@ -59,31 +59,34 @@
   var NET = 'bc';                   /* invoice network prefix a sample is made on */
   /* A practice address, so the rehearsal has somewhere to send USDT. */
   var DEMO_ADDR = '0x3d0f6a8c72b41e95d8a3c0671f2b4e8d90c5a761';
-  var T2_SPAN = 7200;               /* USDT escrow window a new code asks for, seconds */
+  var T2_SPAN = 48 * 3600;          /* USDT escrow window a new code asks for, seconds */
+  var T2_SLACK = 6 * 3600;          /* time a new window leaves between locking and paying */
   var T2_MIN = 1800;                /* the shortest window a code may leave, seconds */
   var T2_MAX = 7 * 24 * 3600;       /* mirrors MAX_TIMELOCK_DELTA in the contract */
-  var T1_MARGIN = 3600;             /* the invoice has to outlive the window by this much */
   var PAY_MARGIN = 600;             /* stop paying once this little of the window is left */
   var T1_BLOCKS = 40;               /* ~6h40m of bitcoin blocks */
   var BLOCK_SECS = 600;
-  /* The two legs have to expire in the right order. The bitcoin side's payment
-     lives in a Lightning HTLC at the payee, and the payee's node states how
-     many blocks it keeps it: the invoice's `c` tag (BOLT 11's 18 blocks when the
-     tag is absent). The USDT escrow closes at T2, the claim publishes the
-     secret, and the payee settles with it after that - so the sats must not be
-     able to come back before the escrow is over, or one secret would collect
-     both legs: the payment returns at its expiry while the USDT is still
-     claimable. A window that does not clear the payment's own deadline by
-     LN_SAFETY_SECS is refused before anything is approved.
+  /* The two legs have to expire in the right order: the bitcoin payment first,
+     the USDT escrow well after it.
 
-     The deltas a route hint states are not added here: they say how long the
-     payer's own funds are held by the hops before the payee, while the deadline
-     that matters is the payee's incoming HTLC, which the final delta sets. A few
-     blocks on top of that cover the last hop's own hold, which is the routing
-     margin this check keeps. */
+     The USDT side picks the secret, so it can collect the bitcoin at any moment
+     until the Lightning payment expires, and the bitcoin side learns the secret
+     only then. If the escrow closed first, the USDT side could wait for T2, take
+     its USDT back, and still collect the sats with the secret it has had all
+     along. The bitcoin side would have paid for nothing. So a payment is refused
+     unless it is over, at the latest, LN_SAFETY_SECS before the escrow closes:
+     that is the time the bitcoin side has to claim after a last-minute
+     settlement.
+
+     How long the payment can stay open is counted in blocks: the final delta the
+     invoice states (its `c` tag, 18 when absent), the deltas of its route hints,
+     and an allowance for the public hops the payer's wallet picks, which this
+     page cannot see. Blocks can come slowly, so each one is counted as twelve and
+     a half minutes rather than ten. */
   var LN_CLTV_DEFAULT = 18;         /* min_final_cltv_expiry when the invoice carries no c tag */
-  var LN_ROUTE_MARGIN_CLTV = 3;     /* blocks kept for the last hop's own hold */
-  var LN_SAFETY_SECS = 3600;        /* the claim side keeps this long after the escrow closes */
+  var LN_ROUTE_MARGIN_CLTV = 144;   /* blocks allowed for the hops the wallet picks */
+  var LN_SLOW_BLOCK_SECS = 750;     /* a block, on a slow stretch */
+  var LN_SAFETY_SECS = 3 * 3600;    /* the escrow stays open this long after the payment is over */
 
   var S = {
     mode: 'practice',               /* practice | wallet */
@@ -108,6 +111,7 @@
     rpcState: 'idle',               /* idle | ok | unclear | nocon | nohtlc | bad */
     chain: null,                    /* the last reading: {state, why, rec} */
     chainAt: 0, simRec: null,       /* the practice stand-in for that record */
+    lateTap: null,                  /* the swap whose late-payment warning was already shown */
     txPending: null,                /* a call built and waiting for a wallet */
     lockTx: '',                     /* the transaction that put the USDT in escrow */
     claimTx: '',                    /* the transaction that took it out */
@@ -136,7 +140,6 @@
     codeAddr: '',                   /* a USDT address a code named, offered not taken */
     codeAddrFilled: '',             /* an address a code wrote into the field itself */
     codeTerms: null,                /* the amounts a code put on screen: {units, sats} */
-    codeAsk: null,                  /* a code from another app, waiting for a tap: {text, say} */
     codeAsk: null,                  /* a code from another app, waiting for a tap: {text, say} */
     codeRateWarn: false,            /* whether the sentence on screen is the rate warning */
     tokenState: '',                 /* '' (not read) | ok | unread | wrong: what the chain said
