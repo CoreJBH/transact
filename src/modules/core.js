@@ -141,7 +141,6 @@
     codeAddrFilled: '',             /* an address a code wrote into the field itself */
     codeTerms: null,                /* the amounts a code put on screen: {units, sats} */
     codeAsk: null,                  /* a code from another app, waiting for a tap: {text, say} */
-    codeAsk: null,                  /* a code from another app, waiting for a tap: {text, say} */
     codeRateWarn: false,            /* whether the sentence on screen is the rate warning */
     tokenState: '',                 /* '' (not read) | ok | unread | wrong: what the chain said
                                        about the token set in Setup */

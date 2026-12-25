@@ -191,8 +191,8 @@
          starts now can stay open for the invoice's own limit and the route's,
          and the USDT must not be able to go back before it is over. Read again
          here, on the tap, against the same fresh clock - from the invoice
-         this side approved, or the one on the screen when it approved nothing yet. The invoice is decoded here rather than through the gate's
-         reader: the gate already refused the ones it could, and the question
+         this side approved, or the one on the screen when it approved nothing
+         yet. The invoice is decoded here rather than through the gate's reader: the gate already refused the ones it could, and the question
          now is one the gate never asks. */
       var decNow = S.invDec;
       if (!decNow && pasted()) {

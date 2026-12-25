@@ -6,7 +6,7 @@
      another origin: no script, no style, no frame. The only requests it makes
      are the RPC calls to the endpoints it is configured with (https, or a
      node on this machine) and the optional BTC/USD quote. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-YIz2EASs4tZ0i4tOwvqYV9Q//t8+9w94Q1nlSZLrDT0=' 'sha256-cBmHjyw4vcXHLemQTK1ABOLhsUfiAjxbwwrsH8KNc1Y=' 'sha256-FfqlDkiKWa6dJjceSUX+7HGG3vz/rI2ZHLaCdOZ4LR4=' 'sha256-+e3ASIYHrqClk9ruudx7Ng9jHRfENc8w/kSt3lTCNmk=' 'sha256-y+p3qGgXaNEm/zBwIabQs11j90R87N5tzckonF7ocKQ='; style-src 'sha256-Ocy8Rjmyjio2Zg4NZ4t8E9GuHQhle0alg8kZsLLKsn8='; img-src data:; connect-src https: http://127.0.0.1:* http://localhost:*; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-YIz2EASs4tZ0i4tOwvqYV9Q//t8+9w94Q1nlSZLrDT0=' 'sha256-cBmHjyw4vcXHLemQTK1ABOLhsUfiAjxbwwrsH8KNc1Y=' 'sha256-FfqlDkiKWa6dJjceSUX+7HGG3vz/rI2ZHLaCdOZ4LR4=' 'sha256-+e3ASIYHrqClk9ruudx7Ng9jHRfENc8w/kSt3lTCNmk=' 'sha256-g0Kxb+bBJYeCXAeUtjfDdqnIK/rh0ESsP5IzZr/aUo8='; style-src 'sha256-Ocy8Rjmyjio2Zg4NZ4t8E9GuHQhle0alg8kZsLLKsn8='; img-src data:; connect-src https: http://127.0.0.1:* http://localhost:*; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#08100E">
@@ -1527,7 +1527,6 @@ contract CleanSwapHTLC {
     codeAddr: '',                   /* a USDT address a code named, offered not taken */
     codeAddrFilled: '',             /* an address a code wrote into the field itself */
     codeTerms: null,                /* the amounts a code put on screen: {units, sats} */
-    codeAsk: null,                  /* a code from another app, waiting for a tap: {text, say} */
     codeAsk: null,                  /* a code from another app, waiting for a tap: {text, say} */
     codeRateWarn: false,            /* whether the sentence on screen is the rate warning */
     tokenState: '',                 /* '' (not read) | ok | unread | wrong: what the chain said
@@ -5316,8 +5315,8 @@ contract CleanSwapHTLC {
          starts now can stay open for the invoice's own limit and the route's,
          and the USDT must not be able to go back before it is over. Read again
          here, on the tap, against the same fresh clock - from the invoice
-         this side approved, or the one on the screen when it approved nothing yet. The invoice is decoded here rather than through the gate's
-         reader: the gate already refused the ones it could, and the question
+         this side approved, or the one on the screen when it approved nothing
+         yet. The invoice is decoded here rather than through the gate's reader: the gate already refused the ones it could, and the question
          now is one the gate never asks. */
       var decNow = S.invDec;
       if (!decNow && pasted()) {
