@@ -1,0 +1,7 @@
+0.7.4
+
+- The USDT escrow now always outlasts the Lightning payment. Before, the USDT side could take its money back and still collect the bitcoin.
+- A new swap therefore asks for a 48-hour window. An ordinary swap still settles in seconds, but if the other side vanishes, the USDT stays locked until the window ends.
+- Both sides need this version: older two-hour swap codes are refused.
+
+Installs over 0.7.3.

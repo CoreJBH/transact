@@ -329,7 +329,7 @@ test/
                              one https document, mixed content off, release signing fail-closed
   verify-english.py          Hangul must be 0 in every text file, path and commit
   run-all.sh                 everything above with the right env
-android/                     WebView wrapper (com.corejbh.cleanswap, v0.7.3, versionCode 26)
+android/                     WebView wrapper (com.corejbh.cleanswap, v0.7.4, versionCode 27)
 ```
 
 ## Build
@@ -391,7 +391,7 @@ the swap is finished or left behind.
 ## Android wrapper
 
 `android/` is a dependency-free `WebView` shell (package `com.corejbh.cleanswap`, `versionName
-0.7.3`, `versionCode 26`). The launch screen is drawn in the shell as well: `SplashView` paints the
+0.7.4`, `versionCode 27`). The launch screen is drawn in the shell as well: `SplashView` paints the
 arrows on their tile under a mint glow, the `TRANSACT` wordmark and the app's one line, fades in and
 out over about a second, and is then removed from the frame - the WebView loads underneath it the
 whole time, so no swap waits for it. On Android 12 and later the theme hands the system splash the
