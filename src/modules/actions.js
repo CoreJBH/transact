@@ -62,7 +62,7 @@
         toast(r.msg);
         return;
       }
-      if (!S.t2) { S.t2 = nowSec() + T2_SPAN; S.t1 = curHeight() + T1_BLOCKS; }
+      if (!S.t2) { S.t2 = nowSec() + windowSpan(r.dec); S.t1 = curHeight() + T1_BLOCKS; }
       /* Last look at the clock: nothing is approved on a window that has
          already closed or is about to. The tap had already built part of the
          swap - the window it set is dropped with the rest. */
@@ -166,6 +166,18 @@
      decides whether the swap is over. */
   function paid() {
     if (S.phase !== 'paying') return;
+    /* A refusal stops a payment that has not left yet. When it has, the money is
+       on its way and the one thing that helps is claiming fast, so the same tap
+       again goes on to the screen that can. */
+    var refuseOnce = function (m) {
+      if (S.lateTap && S.lateTap === S.H) return false;
+      S.lateTap = S.H;
+      S.note = m + ' If the sats have already left, tap I paid again and claim right away.';
+      log('BLOCK', m, 'c-err');
+      render();
+      toast(m);
+      return true;
+    };
     /* Paying into the last minutes of the window is how a payer loses: the
        escrow can be refunded before the claim lands. The clock that counts is
        the chain's, read fresh on the tap, because a phone's clock is something
@@ -173,19 +185,13 @@
     syncChainTime(true).then(function (now) {
       if (S.phase !== 'paying') return;
       if (S.t2 && S.t2 - now <= PAY_MARGIN) {
-        var m = 'The escrow window is closing. Do not pay; ask for a new code.';
-        S.note = m;
-        log('BLOCK', m, 'c-err');
-        render();
-        toast(m);
-        return;
+        if (refuseOnce('The escrow window is closing. Do not pay; ask for a new code.')) return;
       }
-      /* And the payment has to outlive the window from this moment on: a
-         payment made now runs for the invoice's own delta, and if that lands
-         before the escrow can be claimed the same secret would open both legs.
-         Read again here, on the tap, against the same fresh clock - from the
-         invoice this side approved, or the one on the screen when it approved
-         nothing yet. The invoice is decoded here rather than through the gate's
+      /* And the window has to outlast a payment made at this moment: one that
+         starts now can stay open for the invoice's own limit and the route's,
+         and the USDT must not be able to go back before it is over. Read again
+         here, on the tap, against the same fresh clock - from the invoice
+         this side approved, or the one on the screen when it approved nothing yet. The invoice is decoded here rather than through the gate's
          reader: the gate already refused the ones it could, and the question
          now is one the gate never asks. */
       var decNow = S.invDec;
@@ -193,13 +199,7 @@
         try { decNow = parseLightning(pasted()); } catch (e) { decNow = null; }
       }
       var ln = lnProblem(decNow, S.t2, now);
-      if (ln) {
-        S.note = ln;
-        log('BLOCK', ln, 'c-err');
-        render();
-        toast(ln);
-        return;
-      }
+      if (ln && refuseOnce(ln)) return;
       log('PAID', S.direction === 'btc2u'
         ? 'the sats have been sent \u00b7 waiting for the escrow to pay out on ' + curChain().label
         : 'the USDT has been sent');
@@ -513,12 +513,10 @@
     return true;
   }
 
-  /* A sample invoice lasts as long as the escrow window plus the margin the
-     gate asks for, so a rehearsal exercises the same rule a real invoice has
-     to pass. */
+  /* A sample invoice stays payable for as long as the window it stands beside,
+     so a rehearsal left on the screen does not run out under it. */
   function sampleExpiry() {
-    var left = S.t2 ? Math.max(S.t2 - effNow(), T2_MIN) : T2_SPAN;
-    return left + T1_MARGIN + 900;
+    return S.t2 ? Math.max(S.t2 - effNow(), T2_MIN) : T2_SPAN;
   }
 
   function sampleInvoice() {

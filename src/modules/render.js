@@ -190,6 +190,9 @@
     var practice = S.mode === 'practice';
     var c = S.chain;
     var line;
+    /* Approve and pay can be hours apart. A window that no longer outlasts a
+       payment made now takes the invoice off the screen with it. */
+    var late = sendBtc && S.phase === 'paying' ? lnProblem(S.invDec, S.t2) : '';
     if (S.phase === 'locking') {
       line = practice
         ? 'Lock ' + usdtTxt() + ' USDT in the escrow. The stand-in signs for the wallet here.'
@@ -202,7 +205,7 @@
         : 'Your USDT is locked. The bitcoin arrives when your partner pays; the swap closes when the escrow pays out.';
     } else {
       line = sendBtc
-        ? 'Send ' + fmt(S.sats) + ' sats to this invoice from your wallet, then tap I paid.'
+        ? (late || 'Send ' + fmt(S.sats) + ' sats to this invoice from your wallet, then tap I paid.')
         : 'Send ' + usdtTxt() + ' USDT to this address from your wallet, then tap I paid.';
     }
     $('payLine').textContent = S.note || line;
@@ -211,9 +214,9 @@
       : curChain().label + (S.block ? ' \u00b7 block ' + fmt(S.block) : '')) + ' \u00b7 ' + chainSay(c).replace(/^The /, '');
     $('payAddr').hidden = sendBtc || S.phase !== 'paying';
     $('payAddr').textContent = sendBtc ? '' : (S.addr || '\u2014');
-    $('payRowInv').hidden = !sendBtc || S.phase === 'locking' || S.phase === 'paid';
+    $('payRowInv').hidden = !sendBtc || S.phase === 'locking' || S.phase === 'paid' || !!late;
     $('payRowAddr').hidden = sendBtc || S.phase !== 'paying';
-    $('payWalletLink').setAttribute('href', sendBtc && S.inv ? 'lightning:' + S.inv : '#');
+    $('payWalletLink').setAttribute('href', sendBtc && S.inv && !late ? 'lightning:' + S.inv : '#');
 
     // the wallet's share of the work: only the call this side still owes.
     // A rehearsal has no wallet to send it, but the same call is on screen.
@@ -272,7 +275,9 @@
     if (warn) {
       warn.hidden = !sendBtc;
       warn.textContent = sendBtc
-        ? 'Pay from a wallet that shows the payment secret: it is how you claim the USDT if your partner stops answering.'
+        ? 'Pay from a wallet that shows the payment secret: it is how you claim the USDT if your partner stops answering.' +
+          (S.phase === 'paying' && !late && lnBlocksLeft(S.t2)
+            ? ' If it says how many blocks the payment can stay open, keep that under ' + lnBlocksLeft(S.t2) + '.' : '')
         : '';
     }
   }

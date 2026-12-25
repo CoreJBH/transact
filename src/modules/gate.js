@@ -93,9 +93,9 @@
           msg: 'The live BTC price has not arrived, so this swap would lock USDT at a guessed amount. Tap Approve again once the rate line is live.',
           fields: { invoice: inv, address: ad } });
       }
-      /* The escrow window has to leave room to pay and claim, and the invoice
-         has to outlive it. A code that names five minutes, or years, stops
-         here - before any button can approve it. */
+      /* The escrow window has to outlast the payment and leave time to claim. A
+         code that names five minutes, or years, stops here - before any button
+         can approve it. */
       var wp = windowProblem(inv.dec, S.t2);
       if (wp) {
         return Promise.resolve({ ok: false, code: 'window', field: 'invoice', msg: wp,
