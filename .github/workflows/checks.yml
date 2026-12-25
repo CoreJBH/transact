@@ -39,14 +39,6 @@ jobs:
           python3 test/verify-english.py
           python3 test/android-shell.py
 
-      - name: End-to-end tests of the page in Chromium
-        run: |
-          npm install --no-save --no-package-lock playwright@1.49.1
-          npx playwright install --with-deps chromium
-          python3 build.py --test
-          node test/headless.js
-          git checkout -- dist android/app/src/main/assets
-
       - name: Unit tests and lint
         working-directory: android
         run: gradle :app:testDebugUnitTest :app:lintDebug --no-daemon --stacktrace
@@ -75,3 +67,21 @@ jobs:
           path: android/app/build/reports
           if-no-files-found: ignore
           retention-days: 7
+
+  page:
+    name: End-to-end tests of the page in Chromium
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+
+      - name: Install Playwright and its Chromium
+        run: |
+          npm install --no-save --no-package-lock playwright@1.65.1
+          npx playwright install --with-deps chromium
+
+      - name: Run the suite against the test build
+        run: |
+          python3 build.py --test
+          node test/headless.js
