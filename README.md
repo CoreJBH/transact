@@ -38,10 +38,20 @@ One secret `R` and its hash `H = SHA-256(R)` bind both legs to the same terms.
 * **The same `R` opens the escrow.** `claim(swapId, R)` checks `sha256(R) == H` and pays the receiver
   from the escrow. The secret is the only key to the tokens, and the only way to learn it is to have
   paid the bitcoin leg.
-* **Either leg alone is safe.** If the USDT is never claimed, `refund` returns it to the funder after
-  the timelock; if the bitcoin payment never settles, its own CLTV expiry returns it to the payer.
-  The invoice is refused unless its expiry outlives the escrow window, so one leg cannot close after
-  the other has already given up.
+* **The bitcoin leg ends first.** If the USDT is never claimed, `refund` returns it to the funder
+  after the timelock; if the bitcoin payment never settles, its own CLTV expiry returns it to the
+  payer. The USDT side knows `R` from the start, so it can collect the sats at any moment until the
+  Lightning payment expires. The escrow therefore has to stay open for longer than that: a payment is
+  refused unless it is over at least three hours before the escrow closes. The other way round, the
+  USDT side could wait for the refund and then collect the sats as well.
+* **How long that is.** The app counts the invoice's final delta, its route hints and 144 blocks for
+  the hops the payer's wallet picks, at twelve and a half minutes a block. A new swap asks for a
+  48-hour window, or longer when the invoice needs it (7 days at most). An ordinary payment settles in
+  seconds; the window only matters when a side stops answering, and then the USDT stays locked until
+  it ends.
+* **What the app cannot see.** The wallet picks the route, and some wallets accept routes longer than
+  144 blocks. The waiting screen states the most blocks the payment may stay open; a wallet that
+  shows the number lets the payer check it.
 
 Settlement rests on SHA-256 and the two chains' own timelocks — no custodian, escrow agent, oracle,
 cross-chain bridge or wrapped asset sits in the path. The app holds no key: it builds the calls,
@@ -239,10 +249,10 @@ receipt says `Practice · simulated`. A rehearsal is never written to Recent.
   clear), `Refunded`. `contracts/TestUSDT.sol` is a throwaway 6-decimal ERC-20 with `faucet()` for
   Sepolia, beside `FeeUSDT` (1% on every transfer) and `QuietUSDT` (returns no bool) for the tests.
 * **Timelock bounds are the safety margin**: the contract refuses a timelock closer than
-  `MIN_TIMELOCK_DELTA` (5 minutes) so a refund cannot race a claim, and one further than
-  `MAX_TIMELOCK_DELTA` (7 days) so the funding side's money cannot be parked for a season. The app
-  applies the same floor and ceiling before it lets anyone approve, and refuses an invoice that does
-  not stay payable at least an hour past the window.
+  `MIN_TIMELOCK_DELTA` (30 minutes) and one further than `MAX_TIMELOCK_DELTA` (7 days), so the
+  funding side's money cannot be parked for a season. The app applies the same floor and ceiling, and
+  on top of them refuses a window that a payment of the invoice could outlast (see *How the swap
+  settles*), which for an ordinary invoice means about 37 hours.
 
 ### Lightning side: a payment hash or nothing
 
@@ -251,8 +261,7 @@ One reader parses everything - `lno1…` (BOLT12 offer), `lni1…` (BOLT12 invoi
 states its own payment hash.
 
 * **BOLT11 encode** (`lnbc…`) — hold invoices: bech32 checksum, 35-bit timestamp, `p`/`d`/`x`
-  tagged fields, a 65-byte signature slot, `payment_hash = H`, and an expiry that has to outlive the
-  escrow window.
+  tagged fields, a 65-byte signature slot, `payment_hash = H`, and an expiry.
 * **BOLT12 invoices** (`lni1…`) are decoded - `invoice_payment_hash` (TLV 168), amount (170),
   creation time (164), expiry (166) - and then **refused**: their Schnorr signature is not one this
   page verifies, so the refusal asks for an ordinary Lightning invoice, which is. The app's own

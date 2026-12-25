@@ -166,7 +166,8 @@
       throw new Error('The rate has not loaded yet, so a code now would say zero USDT. Try again in a moment.');
     }
     if (!(Number(S.sats) > 0)) throw new Error('A code needs an amount to swap.');
-    if (!S.t2) { S.t2 = nowSec() + T2_SPAN; S.t1 = curHeight() + T1_BLOCKS; }
+    var inv = readInvoice(pasted());
+    if (!S.t2) { S.t2 = nowSec() + windowSpan(inv.ok ? inv.dec : null); S.t1 = curHeight() + T1_BLOCKS; }
     /* Amounts and times travel as decimal text: JSON numbers are doubles, and a
        token amount above 2^53 would be rounded by the encoder before the other
        phone ever reads it. */
@@ -175,7 +176,6 @@
        budget is spent on; the bitcoin block height it used to carry is the one
        field nobody reads on the other side. */
     if (!(S.mode === 'wallet' && isAddr(S.contract))) body.t1 = String(S.t1);
-    var inv = readInvoice(pasted());
     if (inv.ok) body.h = b64field(normHex(inv.H));
     var ad = readAddress(addrIn());
     if (ad.ok) body.a = ad.chain === 'evm' ? b64field(ad.address) : ad.address;
@@ -370,60 +370,69 @@
     return null;
   }
 
-  /* How long the bitcoin side's own payment runs, in seconds, from the moment
-     it starts: the payee's final delta, which is the minimum its node keeps the
-     incoming payment, plus the few blocks of routing margin above. */
+  /* The longest the bitcoin payment can stay open, in seconds, from the moment
+     it starts: the final delta, the route hints' deltas and the allowance for
+     the rest of the route, at the pace of slow blocks. */
   function lnHtlcSpan(dec) {
     if (!dec || dec.kind !== 'bolt11') return null;
-    var blocks = (dec.minFinalCltv == null ? LN_CLTV_DEFAULT : Number(dec.minFinalCltv)) + LN_ROUTE_MARGIN_CLTV;
+    var blocks = (dec.minFinalCltv == null ? LN_CLTV_DEFAULT : Number(dec.minFinalCltv)) +
+      Number(dec.routeCltv || 0) + LN_ROUTE_MARGIN_CLTV;
     if (!isFinite(blocks) || blocks < 0) return null;
-    return blocks * BLOCK_SECS;
+    return blocks * LN_SLOW_BLOCK_SECS;
   }
-  /* The earliest the sats could come back: a payment that starts now, over the
-     longest route the invoice allows. Every later payment gives a later one, so
-     this is the reading a window has to clear. */
+  /* The latest the payment can end: one that starts now, over the longest route
+     allowed for. */
   function lnDeadline(dec, now) {
     var span = lnHtlcSpan(dec);
     if (span == null) return null;
     return (now == null ? effNow() : Number(now)) + span;
   }
-  /* The two legs, in the order they have to expire: the escrow window closes
-     first, the payment after it with room for the side that settles with the
-     revealed secret. Empty when the window is not known or the invoice says
-     nothing about its own deadline. */
+  /* The window a new swap asks for: the usual one, or longer when the invoice
+     lets its payment stay open for longer. */
+  function windowSpan(dec) {
+    var span = lnHtlcSpan(dec);
+    var need = span == null ? 0 : span + LN_SAFETY_SECS + T2_SLACK;
+    return Math.min(Math.max(T2_SPAN, need), T2_MAX - 3600);
+  }
+  /* The most blocks a payment started now may stay open, for a wallet that
+     shows the number. */
+  function lnBlocksLeft(t2, now) {
+    if (!t2) return 0;
+    var room = Number(t2) - (now == null ? effNow() : Number(now)) - LN_SAFETY_SECS;
+    return Math.max(0, Math.floor(room / LN_SLOW_BLOCK_SECS));
+  }
+  /* The two legs, in the order they have to expire: the payment first, the
+     escrow after it with time left to claim. Empty when the window is not known
+     or the invoice says nothing about its payment. */
   function lnProblem(dec, t2, now) {
     if (!t2) return '';
-    var n = now == null ? effNow() : Number(now);
     var span = lnHtlcSpan(dec);
     if (span == null) return '';
-    var room = Number(t2) - n;
-    if (span < room + LN_SAFETY_SECS) {
-      return 'That invoice keeps the payment open for ' + spanTxt(span) +
-        ', and the window closes ' + spanTxt(room) + ' from now: the sats could come back while the USDT is still claimable. Ask for an invoice that stays open an hour past the window.';
+    var need = span + LN_SAFETY_SECS;
+    if (need > T2_MAX) {
+      return 'That invoice lets the payment stay open for ' + spanTxt(span) +
+        ', longer than any window here can cover. Ask for an invoice with a shorter limit.';
+    }
+    var room = Number(t2) - (now == null ? effNow() : Number(now));
+    if (room < need) {
+      return (room > 0 ? 'The USDT window closes in ' + spanTxt(room) : 'The USDT window has closed') + ', and the payment can stay open for ' +
+        spanTxt(span) + ': the USDT could go back before the sats land. Ask for a new code with a window of at least ' +
+        spanTxt(need) + '.';
     }
     return '';
   }
 
-  /* The escrow window has a floor, a ceiling, and has to close before the
-     invoice does. A partner who names a window five minutes out is betting that
-     the sats land after it; a window years out leaves the funding side's money
-     stuck. Both are refused before anything can be approved. */
+  /* The escrow window has a floor, a ceiling, and has to stay open longer than
+     the payment can. A partner who names a short window is betting that the sats
+     land after it; a window years out leaves the funding side's money stuck.
+     Both are refused before anything can be approved. */
   function windowProblem(dec, t2, now) {
     if (!t2) return '';
     var left = Number(t2) - (now == null ? effNow() : Number(now));
     if (!(left > 0)) return 'Those terms have run out. Ask for a new code.';
     if (left < T2_MIN) return 'Those terms close too soon to pay and claim. Ask for a new code.';
     if (left > T2_MAX) return 'Those terms would lock the money for too long. Ask for a new code.';
-    var exp = invoiceExpiry(dec);
-    if (exp != null && exp < Number(t2) + T1_MARGIN) {
-      return 'That invoice ends before the escrow window closes. Ask for one that stays payable at least an hour longer.';
-    }
-    /* The payment has to outlive the escrow, not the other way round: the
-       window closing first is what leaves the bitcoin side time to settle
-       with the secret the claim has just published. */
-    var ln = lnProblem(dec, t2, now);
-    if (ln) return ln;
-    return '';
+    return lnProblem(dec, t2, now);
   }
 
   /* The USDT half: where the USDT lands. Two forms of USDT are what people
